@@ -6,12 +6,21 @@ set -euo pipefail
 # Supporte : Arch Linux (dev) et Debian / Ubuntu (prod VPS)
 # Usage    : ./scripts/setup_frontend.sh [--prod]
 # Ne touche PAS au backend/
+#
+# Non interactif : aucune question (config via .env / defaults).
+# Seule interaction possible : mot de passe sudo si Node/npm doit être installé.
 # ==============================================================================
 
 PROD_MODE=false
 if [[ "${1:-}" == "--prod" ]]; then
     PROD_MODE=true
 fi
+
+# Force npm / create-vite / npx sans prompts
+export CI=1
+export npm_config_yes=true
+export npm_config_fund=false
+export npm_config_audit=false
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -149,10 +158,15 @@ scaffold_vite() {
     tmp="$(mktemp -d /tmp/documind-fe.XXXXXX)"
     app_dir="$tmp/app"
 
-    # Scaffold dans /tmp (create-vite + npm create gèrent mal certains chemins absolus)
+    # create-vite v9+ demande linter/devtools en TTY → --no-interactive obligatoire
     (
         cd "$tmp"
-        npm create vite@latest app -- --template react-ts
+        npx --yes create-vite@latest app \
+            --template react-ts \
+            --no-interactive \
+            --no-devtools \
+            --no-immediate \
+            </dev/null
     )
     [[ -f "$app_dir/package.json" ]] || err "Scaffold Vite échoué (pas de package.json dans $app_dir)."
 
@@ -209,22 +223,72 @@ fi
 ok "frontend/.env synchronisé (VITE_API_URL=$VITE_API_URL)"
 
 # ------------------------------------------------------------------------------
-# 4. Dépendances npm
+# 4. Dépendances npm + dev tools (OxLint + Prettier)
 # ------------------------------------------------------------------------------
-log "Installation des dépendances npm..."
+log "Installation des dépendances npm (non interactif)..."
 (
     cd "$FRONTEND_DIR"
     if [[ -f package-lock.json ]]; then
-        npm ci
+        npm ci --no-fund --no-audit
     else
-        npm install
+        npm install --no-fund --no-audit
     fi
     # Routeur prévu par le cahier des charges / README
     if ! npm ls react-router-dom >/dev/null 2>&1; then
-        npm install react-router-dom
+        npm install --no-fund --no-audit react-router-dom
     fi
+    # Dev tools : OxLint (rapide) + Prettier — pas d'ESLint par défaut
+    npm install -D --no-fund --no-audit oxlint prettier
 )
 ok "Dépendances installées."
+
+ensure_devtools_config() {
+    if [[ ! -f "$FRONTEND_DIR/.oxlintrc.json" ]]; then
+        cat > "$FRONTEND_DIR/.oxlintrc.json" <<'EOF'
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript"],
+  "categories": {
+    "correctness": "warn"
+  },
+  "ignorePatterns": ["dist", "node_modules"]
+}
+EOF
+        ok "Créé frontend/.oxlintrc.json"
+    fi
+
+    if [[ ! -f "$FRONTEND_DIR/.prettierrc" && ! -f "$FRONTEND_DIR/.prettierrc.json" ]]; then
+        cat > "$FRONTEND_DIR/.prettierrc.json" <<'EOF'
+{
+  "semi": true,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "printWidth": 100
+}
+EOF
+        ok "Créé frontend/.prettierrc.json"
+    fi
+
+    if [[ ! -f "$FRONTEND_DIR/.prettierignore" ]]; then
+        cat > "$FRONTEND_DIR/.prettierignore" <<'EOF'
+dist
+node_modules
+coverage
+package-lock.json
+EOF
+    fi
+
+    (
+        cd "$FRONTEND_DIR"
+        npm pkg set scripts.lint="oxlint ."
+        npm pkg set scripts.lint:fix="oxlint --fix ."
+        npm pkg set scripts.format="prettier --write ."
+        npm pkg set scripts.format:check="prettier --check ."
+    )
+    ok "Scripts npm : lint / lint:fix / format / format:check"
+}
+
+ensure_devtools_config
 
 # ------------------------------------------------------------------------------
 # 5. Build prod (optionnel)
@@ -244,13 +308,17 @@ fi
 ok "Setup frontend terminé !"
 echo
 echo "Stack : React + Vite + TypeScript"
+echo "Dev tools : OxLint + Prettier (ESLint non inclus — ajouter seulement si besoin)"
 echo "Dossier : $FRONTEND_DIR"
 echo "Config  : $FRONTEND_ENV (VITE_API_URL=$VITE_API_URL)"
 echo
 echo "Dev     : cd frontend && npm run dev"
 echo "          → $FRONTEND_URL"
+echo "Lint    : cd frontend && npm run lint"
+echo "Format  : cd frontend && npm run format"
 echo "Build   : ./scripts/setup_frontend.sh --prod"
-echo "          ou : cd frontend && npm run build"
 if [[ "$PROD_MODE" == true ]]; then
     echo "Dist    : $FRONTEND_DIR/dist"
 fi
+echo
+echo "Astuce  : React DevTools = extension navigateur (Chrome/Firefox), pas un paquet npm."

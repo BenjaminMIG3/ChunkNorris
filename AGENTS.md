@@ -1,0 +1,94 @@
+# DocuMind — contexte agents
+
+> Source de vérité courte pour toute IA (Cursor, Claude Code, etc.).
+> Détails : [`docs/`](docs/). Ne pas dupliquer ce fichier ailleurs.
+
+## Mission
+
+Assistant métier PME : documents personnels → Q&A **sourcé** via RAG.
+L’IA ne répond qu’à partir des documents du **propriétaire** authentifié.
+
+## Répartition (ne pas franchir)
+
+| Pôle | Owner | Arbres autorisés | Hors périmètre |
+|------|--------|------------------|----------------|
+| Frontend | Karen KASSAB | `frontend/` | `backend/` (sauf typage OpenAPI consommé) |
+| Backend | Benjamin DUSUNCELI | `backend/`, `scripts/`, Apache | UX React, prompts LLM métier |
+| IA / RAG | Mohdammed TELLI | services embeddings/LLM, chunking, retrieval | schéma SQL sans accord Backend |
+
+Changements **transverses** (auth, ACL, contrat API, `.env.example`) : accord des pôles concernés **avant** merge.
+
+## Stack (versions = dépôt)
+
+| Couche | Choix |
+|--------|--------|
+| Infra | Debian 13, Apache 2, MariaDB, HTTPS |
+| API | Laravel (API-only), Sanctum Bearer, Scramble OpenAPI |
+| SPA | React + Vite + TypeScript |
+| Vecteurs | MariaDB VECTOR (préféré) |
+| LLM / Embed | **fournisseurs séparés** (`LLM_*` ≠ `EMBED_*` dans `.env`) |
+
+Secrets : `.env` (gitignore). Modèle : [`.env.example`](.env.example).
+
+## Règles non négociables
+
+1. **Contrat API d’abord** — aucun nouvel endpoint / champ JSON sans mise à jour de [`docs/api-contract.md`](docs/api-contract.md) (et routes Scramble) dans le **même** changement.
+2. **Cloisonnement** — toute requête documents / RAG filtre par `user_id` du token ; pas de fuite cross-user.
+3. **RAG strict** — le LLM ne reçoit que les chunks top-K retenus ; si rien de pertinent → réponse « information introuvable dans vos documents » + pas d’invention.
+4. **Providers IA interchangeables** — pas de clé / URL hardcodées ; config via `.env` uniquement.
+5. **Décisions figées** — lire [`docs/decisions.md`](docs/decisions.md) ; ne pas « améliorer » une ADR sans discussion d’équipe.
+6. **Pas de secrets** dans Git (`.env`, clés API, dumps).
+
+## Commandes usuelles
+
+```bash
+cp .env.example .env          # puis éditer (DB_PASSWORD, LLM_*, EMBED_*)
+./scripts/setup_backend.sh    # API locale / Arch|Debian
+./scripts/setup_frontend.sh   # SPA
+
+# Backend
+cd backend && php artisan serve          # :8000
+cd backend && php artisan test
+cd backend && vendor/bin/pint --dirty
+
+# Frontend
+cd frontend && npm run dev               # :5173
+cd frontend && npm run lint && npm run format
+cd frontend && npm run build
+```
+
+| Service | URL |
+|---------|-----|
+| Health | `GET /api/health` |
+| OpenAPI UI | `/docs/api` |
+| OpenAPI JSON | `/docs/api.json` |
+
+## Documentation détaillée
+
+| Doc | Rôle |
+|-----|------|
+| [`docs/architecture.md`](docs/architecture.md) | Pipeline ingestion / retrieval / génération |
+| [`docs/api-contract.md`](docs/api-contract.md) | Endpoints + schémas (référence multi-agents) |
+| [`docs/decisions.md`](docs/decisions.md) | Décisions et raisons (ADR courts) |
+| [`README.md`](README.md) | Install, jalons, livrables EPITA |
+
+Compléments locaux (générés / outillage) :
+
+- `backend/AGENTS.md` — guidelines Laravel Boost (ne remplace pas ce fichier)
+- `frontend/` — conventions SPA côté Frontend
+
+## Conventions
+
+- **Commits** : messages courts, focus *pourquoi* ; un sujet = un commit logique.
+- **Branches** : travail par pôle / feature ; relecture à deux avant merge (surtout code assisté).
+- **Nommage** : Laravel idiomatique (`snake_case` DB, `camelCase` JSON API si déjà établi — suivre `api-contract.md`).
+- **Lint** : Pint (PHP) ; OxLint + Prettier (front). Pas de formatage hors outil du pôle.
+- **Erreurs API** : JSON stable (`message`, `errors` validation) ; **aucun** détail technique IA/DB exposé au client.
+
+## Checklist agent (avant de proposer un diff)
+
+- [ ] Périmètre respecté (table ci-dessus)
+- [ ] `docs/api-contract.md` à jour si surface HTTP / JSON touchée
+- [ ] ACL propriétaire préservée sur documents / chunks / chat
+- [ ] Pas de secret introduit ; `.env.example` mis à jour si nouvelle variable
+- [ ] Décision contraire à une ADR ? → documenter ou demander, ne pas contourner

@@ -6,25 +6,33 @@ Chaque utilisateur centralise ses documents (TXT, PDF texte, DOCX), les interrog
 
 ---
 
-## Équipe & configuration
+## Équipe
 
-Toutes les infos (équipe, VPS, DB, clés IA) sont dans **[`.env`](.env)** (exclu de Git).
+| Pôle | Membre | Périmètre |
+|------|--------|-----------|
+| **Frontend** | Karen KASSAB | SPA React, UX, auth UI, admin UI, déploiement HTTPS |
+| **Backend** | Benjamin DUSUNCELI | API Laravel, MariaDB, documents, ACL, Apache |
+| **IA** | Mohdammed TELLI | Embeddings, LLM, RAG, crédits / coûts IA |
+
+## Configuration
+
+Secrets et paramètres runtime dans **[`.env`](.env)** (exclu de Git) — modèle : [`.env.example`](.env.example).
 
 ```bash
 cp .env.example .env   # une fois
-# puis édite .env à la main (remplace les CHANGE_ME)
+# puis édite .env à la main (VPS, DB_PASSWORD, clés IA, …)
 ```
 
 | Variable | Rôle |
 |----------|------|
-| `TEAM_MEMBER_A/B/C` | Noms du trinôme (rôles A Web, B Documents, C IA) |
+| `TEAM_MEMBER_A/B/C` | Noms du trinôme (A Frontend, B Backend, C IA) |
 | `VPS_PROD_*` / `GITHUB_URL` | Démo prod + dépôt |
 | `FIRST_COMMON_TEST` | Preuve du premier test commun |
 | `SERVER_NAME` / `FRONTEND_URL` | Apache + CORS Sanctum |
 | `DB_*` | MariaDB (`DB_PASSWORD` obligatoire avant setup) |
 | `LLM_*` / `EMBED_*` / `RAG_TOP_K` | Fournisseurs IA séparés (cahier des charges) |
 
-> Avant de coder : envoyer au professeur le lien GitHub, l’adresse du VPS de prod et la répartition (déjà dans `.env`).
+> Avant de coder : envoyer au professeur le lien GitHub, l’adresse du VPS de prod et la répartition.
 
 ---
 
@@ -64,18 +72,23 @@ cp .env.example .env
 # Éditer .env (équipe / VPS / clés IA) — DB_PASSWORD peut rester CHANGE_ME
 chmod +x scripts/setup_backend.sh scripts/setup_frontend.sh
 
-./scripts/setup_backend.sh           # Backend (prompt DB si besoin)
-./scripts/setup_frontend.sh          # Frontend React + Vite (Node Arch/Debian)
+# Backend — interactif UNIQUEMENT si DB_PASSWORD vide/CHANGE_ME (obligatoire)
+./scripts/setup_backend.sh
+./scripts/setup_backend.sh --prod
+
+# Frontend — NON interactif (valeurs depuis .env / défauts). Sudo seulement si Node absent.
+./scripts/setup_frontend.sh
 ./scripts/setup_frontend.sh --prod   # + npm run build → frontend/dist
 ```
 
-Les deux scripts sont indépendants : backend ↔ `frontend/`, frontend ↔ `backend/`.
+Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, et inversement).
 
 | Environnement | URLs |
 |---------------|------|
 | API Apache | `http://localhost/api/health` · `http://localhost/docs/api` |
 | API Artisan | `cd backend && php artisan serve` → `:8000` |
 | SPA Vite | `cd frontend && npm run dev` → `:5173` (`VITE_API_URL`) |
+| Lint / format | `cd frontend && npm run lint` · `npm run format` (OxLint + Prettier) |
 
 ---
 

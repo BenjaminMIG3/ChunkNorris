@@ -1,0 +1,14 @@
+---
+description: DocuMind — contexte multi-agents (pointe vers AGENTS.md)
+alwaysApply: true
+---
+
+Suivre **AGENTS.md** à la racine du dépôt.
+
+Selon la tâche, ouvrir aussi :
+
+- `docs/api-contract.md` si endpoints ou schémas JSON
+- `docs/architecture.md` si pipeline RAG ou ownership modules
+- `docs/decisions.md` avant de contredire un choix d’équipe
+
+Ne pas inventer d’API : les sections TBD du contrat se figent avec l’équipe avant le code consommateur.

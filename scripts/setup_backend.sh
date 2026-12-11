@@ -409,14 +409,33 @@ ok "Base de données et utilisateur configurés."
 # 3. Backend Laravel
 # ------------------------------------------------------------------------------
 IS_NEW_BACKEND=false
+mkdir -p "$BACKEND_DIR"
+# .gitkeep (ou dossier « vide ») bloque composer create-project
+rm -f "$BACKEND_DIR/.gitkeep"
+
 if [[ ! -f "$BACKEND_DIR/composer.json" ]]; then
     log "Création du projet Laravel (API uniquement) dans $BACKEND_DIR..."
-    composer create-project laravel/laravel "$BACKEND_DIR"
+    # Scaffold hors du dossier cible puis copie (évite "directory is not empty")
+    local_tmp="$(mktemp -d /tmp/documind-be.XXXXXX)"
+    composer create-project laravel/laravel "$local_tmp/app"
+    shopt -s dotglob nullglob
+    for item in "$local_tmp/app"/*; do
+        base="$(basename "$item")"
+        # Ne pas écraser un .env déjà présent
+        if [[ "$base" == ".env" && -f "$BACKEND_DIR/.env" ]]; then
+            continue
+        fi
+        rm -rf "$BACKEND_DIR/$base"
+        cp -a "$item" "$BACKEND_DIR/$base"
+    done
+    shopt -u dotglob nullglob
+    rm -rf "$local_tmp"
+    [[ -f "$BACKEND_DIR/composer.json" ]] || err "Création Laravel échouée (pas de composer.json)."
     IS_NEW_BACKEND=true
 
     rm -f "$BACKEND_DIR/package.json" "$BACKEND_DIR/vite.config.js" "$BACKEND_DIR/database/database.sqlite"
     rm -rf "$BACKEND_DIR/resources/css" "$BACKEND_DIR/resources/js" "$BACKEND_DIR/node_modules"
-    ok "Projet Laravel créé (sans fichiers frontend)."
+    ok "Projet Laravel créé (API uniquement)."
 else
     log "backend/ existant — installation Composer..."
     (

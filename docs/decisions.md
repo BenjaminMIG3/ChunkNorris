@@ -1,0 +1,52 @@
+# Décisions (ADR courts)
+
+> Format : **Décision** → **Pourquoi** → **Conséquence**.  
+> Un agent ne remet pas en cause une entrée sans proposition écrite + accord équipe.
+
+## ADR-001 — Mono-utilisateur côté données
+
+- **Décision** : chaque utilisateur n’interroge que ses propres documents.
+- **Pourquoi** : exigence cahier des charges ; limite le risque de fuite RAG.
+- **Conséquence** : toute requête documents / chunks / chat filtre par `user_id`. Multi-entreprises / partage = bonus explicite, pas le défaut.
+
+## ADR-002 — Embeddings et LLM séparés
+
+- **Décision** : variables `EMBED_*` et `LLM_*` distinctes ; providers interchangeables.
+- **Pourquoi** : cahier des charges ; coûts et modèles différents ; swap sans toucher au métier.
+- **Conséquence** : pas de provider hardcodé ; pas de fusion des configs.
+
+## ADR-003 — Stockage vectoriel MariaDB VECTOR
+
+- **Décision** : privilégier MariaDB VECTOR pour les embeddings.
+- **Pourquoi** : stack imposée MariaDB ; un seul datastore opérationnel pour le projet.
+- **Conséquence** : FULLTEXT seul = insuffisant pour le RAG ; ANN / hybride = bonus.
+
+## ADR-004 — Auth API Bearer (Sanctum)
+
+- **Décision** : API consommée avec token Bearer Sanctum (session cookie SPA ≠ contrat API public).
+- **Pourquoi** : front découplé, démo et clients futurs ; aligné livrable « API REST Bearer ».
+- **Conséquence** : documenter auth dans le contrat API ; CORS / `SANCTUM_STATEFUL_DOMAINS` cohérents avec `FRONTEND_URL`.
+
+## ADR-005 — OpenAPI via Scramble comme source typée front
+
+- **Décision** : le front se base sur `/docs/api` et `/docs/api.json`.
+- **Pourquoi** : évite la dérive des types quand plusieurs agents codent.
+- **Conséquence** : tout endpoint livré doit apparaître dans Scramble ; [`api-contract.md`](api-contract.md) résume les contrats stables.
+
+## ADR-006 — Ingestion asynchrone
+
+- **Décision** : extract / chunk / embed via queues ; statuts visibles côté API.
+- **Pourquoi** : PDF/DOCX + embeddings = latence ; UX non bloquante.
+- **Conséquence** : jobs + supervisor/cron en prod ; le chat n’utilise que les docs `ready`.
+
+## ADR-007 — Réponse RAG anti-hallucination
+
+- **Décision** : prompt strict ; citations de sources ; refus si aucun chunk pertinent.
+- **Pourquoi** : exigence métier + soutenance (cas sans réponse).
+- **Conséquence** : pas de connaissance paramétrique du LLM présentée comme issue des documents.
+
+## ADR-008 — Erreurs IA non techniques côté UI
+
+- **Décision** : quota, timeout, indispo → messages utilisateur stables ; logs détaillés côté serveur.
+- **Pourquoi** : UX PME ; sécurité (pas de fuite stack/provider).
+- **Conséquence** : mapping d’erreurs dans l’API ; le front n’affiche pas les traces brutes.
