@@ -1,0 +1,39 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Embedding vector dimension
+    |--------------------------------------------------------------------------
+    |
+    | Must match EMBED_MODEL output size. Used by the chunks.embedding VECTOR
+    | column (MariaDB). Change only together with a new migration / re-ingest.
+    |
+    */
+    'embed_dim' => is_numeric(env('EMBED_DIM'))
+        ? max(1, (int) env('EMBED_DIM'))
+        : 1536,
+
+    'billing' => [
+        'invoice_prefix' => env('BILLING_INVOICE_PREFIX', 'DM'),
+        'default_tax_regime_code' => env('BILLING_DEFAULT_TAX_REGIME_CODE', 'FR_STANDARD_20'),
+        'facturx_profile' => env('BILLING_FACTURX_PROFILE', 'en16931'),
+        'seller' => [
+            'name' => env('BILLING_SELLER_NAME', 'DocuMind'),
+            'address' => env('BILLING_SELLER_ADDRESS'),
+            'city' => env('BILLING_SELLER_CITY'),
+            'postal_code' => env('BILLING_SELLER_POSTAL_CODE'),
+            'country' => env('BILLING_SELLER_COUNTRY', 'FR'),
+            'siret' => env('BILLING_SELLER_SIRET'),
+            'vat_number' => env('BILLING_SELLER_VAT_NUMBER'),
+            'legal_form' => env('BILLING_SELLER_LEGAL_FORM'),
+            'rcs' => env('BILLING_SELLER_RCS'),
+            'share_capital' => env('BILLING_SELLER_SHARE_CAPITAL'),
+            'email' => env('BILLING_SELLER_EMAIL'),
+        ],
+    ],
+
+];

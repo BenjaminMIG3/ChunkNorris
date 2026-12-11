@@ -13,7 +13,7 @@ L’IA ne répond qu’à partir des documents du **propriétaire** authentifié
 | Pôle | Owner | Arbres autorisés | Hors périmètre |
 |------|--------|------------------|----------------|
 | Frontend | Karen KASSAB | `frontend/` | `backend/` (sauf typage OpenAPI consommé) |
-| Backend | Benjamin DUSUNCELI | `backend/`, `scripts/`, Apache | UX React, prompts LLM métier |
+| Backend | Benjamin DUSUNCELI | `backend/`, `scripts/`, Apache — **profondeur** (Auth→Docs→RAG→Chat) avant largeur (crédits/admin) | UX React, prompts LLM métier |
 | IA / RAG | Mohdammed TELLI | services embeddings/LLM, chunking, retrieval | schéma SQL sans accord Backend |
 
 Changements **transverses** (auth, ACL, contrat API, `.env.example`) : accord des pôles concernés **avant** merge.

@@ -1,0 +1,50 @@
+---
+description: Backend — SOLID, DRY, fonctions simples, zéro code mort
+globs: backend/**/*.php
+alwaysApply: false
+---
+
+# Architecture PHP (backend)
+
+PHP **^8.3** / Laravel **^13**. Préférer types stricts, constructeurs promotion, `readonly`, enums, match, nullsafe.
+
+## SOLID (non négociable)
+
+- **S** : une classe = une responsabilité. Controllers ≠ métier ; Jobs ≠ HTTP.
+- **O** : étendre via interfaces / nouveaux services, pas via `if` cascade sur providers.
+- **L** / **I** : interfaces étroites ; pas de « god interface ».
+- **D** : injecter des abstractions (`EmbeddingProvider`, `LlmClient`) ; config via `.env` uniquement.
+
+## DRY + code mort
+
+- Extraire dès la **2ᵉ** duplication réelle (pas d’abstraction prématurée).
+- Interdit : méthodes / imports / branches / configs jamais utilisés ; `TODO` abandonnés ; commentaires qui répètent le code.
+- Avant PR : supprimer le mort ; un seul chemin clair par cas d’usage.
+
+## Fonctions simples
+
+- Une fonction = **un** comportement ; nom = verbe + résultat (`resolveOwnerDocuments`, pas `handle`).
+- Court : viser ≤ ~20 lignes utiles ; si plus → extraire.
+- Max ~3 paramètres scalaires ; au-delà → DTO / value object / tableau typé.
+- Pas d’effet de bord caché : lecture pure vs commande (écriture) séparées.
+- Early return ; éviter nesting > 2 niveaux.
+
+```php
+// ❌ BAD — fait trop, duplique, mélange I/O et règles
+public function process($id) {
+    $doc = Document::find($id);
+    if ($doc && $doc->user_id == auth()->id() && $doc->status == 'ready') {
+        // embed + chat + log + mail…
+    }
+}
+
+// ✅ GOOD — une intention, garde claire
+public function findReadyOwned(int $documentId, int $userId): ?Document
+{
+    return Document::query()
+        ->whereKey($documentId)
+        ->where('user_id', $userId)
+        ->where('status', DocumentStatus::Ready)
+        ->first();
+}
+```

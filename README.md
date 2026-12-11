@@ -114,57 +114,208 @@ Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, 
 
 ## Découpage des tâches
 
-### 1. Backend (Laravel + MariaDB) — rôles B / C (+ A auth)
+### 1. Backend (Laravel + MariaDB) — Benjamin
 
-#### Initialisation
-- [x] Script multi-distro (`scripts/setup_backend.sh`)
-- [x] Projet Laravel API-only
-- [x] MariaDB (`DB_CONNECTION=mariadb`)
-- [x] Sanctum + `/api/health`
-- [x] CORS + Scramble (`/docs/api`)
+> **Profondeur > largeur** : terminer une sous-étape (#####) avant la suivante ; terminer une tranche (####) avant la suivante.
 
-#### Schéma & modèles
-- [ ] MCD/MLD : `users`, `documents`, `chunks`/`embeddings`, `conversations`/`messages`, `credits`/`purchases`/`invoices`, `ai_usage`, `audit_logs`, rôles admin
-- [ ] Migrations, Models Eloquent, Factories / Seeders
-- [ ] Script SQL de création de base (livrable)
+```text
+0 Socle
+└─ 1 Auth
+   └─ 1.1 Données users
+      └─ 1.2 Inscription + e-mail
+         └─ 1.3 Session Bearer
+            └─ 1.4 Compte (profil / MDP)
+               └─ 1.5 Durcissement
+                  └─ 1.6 Preuves Auth
+                     └─ 2 Documents + ACL
+                        └─ 2.1 Données documents
+                           └─ 2.2 Policy owner
+                              └─ 2.3 Upload + stockage
+                                 └─ 2.4 CRUD + download
+                                    └─ 2.5 Suppression cascade
+                                       └─ 2.6 Preuves Documents
+                                          └─ 3 Pont RAG
+                                             └─ 3.1 Statuts
+                                                └─ 3.2 Schéma chunks
+                                                   └─ 3.3 Job ingest
+                                                      └─ 3.4 API statut
+                                                         └─ 3.5 Preuves Pont
+                                                            └─ 4 Chat
+                                                               └─ 4.1 Données conversations
+                                                                  └─ 4.2 Poster une question
+                                                                     └─ 4.3 Historique
+                                                                        └─ 4.4 Erreurs IA UX
+                                                                           └─ 4.5 Preuves Chat
+                                                                              └─ 5 Élargir
+                                                                                 └─ 5.1 Crédits
+                                                                                    └─ 5.2 Admin
+                                                                                       └─ 5.3 Audit
+                                                                                          └─ 5.4 Prod & qualité
+```
 
-#### Comptes & sécurité
-- [ ] Création de compte, **validation email**, connexion / déconnexion
-- [ ] Profil, changement de mot de passe, **mot de passe oublié**
-- [ ] Email unique comme identifiant ; messages d’erreur propres
-- [ ] Mots de passe hashés, CSRF, XSS, validation serveur, SQL préparé
-- [ ] Policies : accès strict aux documents du propriétaire
-- [ ] HTTPS (Apache + Certbot) ; rate limiting (login, upload, IA)
+#### 0. Socle
 
-#### Documents
-- [ ] Upload + CRUD + métadonnées (titre, description, date, propriétaire)
-- [ ] Formats : TXT, PDF texte, DOCX (OCR scannés = bonus)
-- [ ] Stockage privé (`storage/app/private`) + téléchargement sécurisé
-- [ ] Propagation des suppressions (fichiers + chunks + vecteurs)
+- [x] Outillage
+  - [x] `scripts/setup_backend.sh` (Arch / Debian)
+  - [x] Projet Laravel API-only
+  - [x] MariaDB branchée (`.env`)
+- [x] Surface HTTP minimale
+  - [x] Sanctum installé
+  - [x] `GET /api/health`
+  - [x] CORS + Scramble (`/docs/api`)
 
-#### API REST (Bearer)
-- [ ] Auth token Bearer (session cookie web ≠ suffisant pour l’API)
-- [ ] Liste / ajout / suppression documents
-- [ ] Consultation historique IA
+#### 1. Auth (profondeur complète avant Documents)
 
-#### IA, coûts & e-commerce
-- [ ] Jobs / queues pour ingestion asynchrone (statuts `pending` → `failed`)
-- [ ] Contrat Laravel ↔ service embeddings / LLM
-- [ ] Journalisation IA : user, date, modèle, tokens, coût estimé (grille paramétrable)
-- [ ] Quota gratuit puis packs / abonnement (paiement simulé OK)
-- [ ] Factures **PDF** + **XML** + historique d’achats
-- [ ] Gestion erreurs IA (quota, timeout, indispo, réseau, réponse invalide) sans message technique côté UI
+##### 1.1 Données `users`
+- [ ] Schéma
+  - [ ] Migration : email unique, password hash, timestamps
+  - [ ] Champs vérif e-mail / reset token selon Laravel
+- [ ] Eloquent
+  - [ ] Model `User` + casts / hidden
+  - [ ] Factory + seeder (Alice / Bruno de démo)
 
-#### Admin & traçabilité
-- [ ] Admin : utilisateurs (désactiver / supprimer), documents, stats, coûts IA
-- [ ] Logs : connexion, dépôt/suppression doc, requête IA, achat — champs min. date, user, action, IP
+##### 1.2 Inscription + validation e-mail
+- [ ] `POST /api/register`
+  - [ ] FormRequest (email unique, règles MDP)
+  - [ ] Création user + réponse stable
+- [ ] Vérification e-mail
+  - [ ] Envoi notification
+  - [ ] Route de confirmation
+  - [ ] Refus login si non vérifié (si retenu)
 
-#### Qualité & déploiement
-- [ ] Pint + tests Feature (Auth, Documents, ACL, IA, API Bearer)
-- [ ] VirtualHost **Apache** (SPA `frontend/dist` + proxy `/api`)
-- [ ] `supervisor` / cron (queues, schedule) + sauvegardes MariaDB / fichiers
+##### 1.3 Session Bearer
+- [ ] `POST /api/login` → token Sanctum
+- [ ] `POST /api/logout` → invalidation
+- [ ] `GET /api/user` → profil courant
+- [ ] Documenter dans Scramble + `docs/api-contract.md`
+
+##### 1.4 Compte (après Bearer OK)
+- [ ] Profil
+  - [ ] Lecture / mise à jour infos
+- [ ] Mot de passe
+  - [ ] Changement (ancien + nouveau)
+  - [ ] Mot de passe oublié (demande + reset)
+
+##### 1.5 Durcissement Auth
+- [ ] Hash bcrypt/argon
+- [ ] Messages d’erreur propres (pas de fuite « user exists » abusive)
+- [ ] Rate limit login / register / reset
+- [ ] CSRF / XSS / validation serveur (baseline Laravel)
+
+##### 1.6 Preuves Auth
+- [ ] Feature : register → verify → login → me → logout
+- [ ] Feature : mauvais MDP / email dupliqué / token invalide
+
+#### 2. Documents + ACL (après Auth 1.6 vert)
+
+##### 2.1 Données `documents`
+- [ ] Migration
+  - [ ] `user_id`, titre, description, chemin fichier, MIME, dates
+  - [ ] `status` ingestion (`pending`|`processing`|`ready`|`failed`) — défaut `pending`
+- [ ] Model + relations `User::documents()`
+- [ ] Factory / seeder minimal
+
+##### 2.2 Policy propriétaire
+- [ ] `DocumentPolicy` (view / update / delete)
+- [ ] 403 systématique si `document.user_id !== auth.id`
+- [ ] Enregistrement Policy + tests 403 avant d’ouvrir l’upload large
+
+##### 2.3 Upload + stockage
+- [ ] `POST /api/documents` multipart
+  - [ ] Validation MIME / extension / taille
+  - [ ] Formats : TXT, PDF texte, DOCX
+- [ ] Écriture `storage/app/private/...`
+- [ ] Métadonnées persistées + lien owner
+
+##### 2.4 CRUD + download
+- [ ] `GET /api/documents` (pagination, tri)
+- [ ] `GET /api/documents/{id}`
+- [ ] `PATCH /api/documents/{id}` (titre / description)
+- [ ] `GET /api/documents/{id}/download` (stream + ACL)
+
+##### 2.5 Suppression
+- [ ] `DELETE /api/documents/{id}`
+  - [ ] Supprime fichier disque
+  - [ ] Hook prévu pour chunks (activé en tranche 3)
+
+##### 2.6 Preuves Documents
+- [ ] Feature : upload → list → show → patch → download → delete
+- [ ] Feature : user B ne lit / ne touche pas le doc de user A
+
+#### 3. Pont RAG (après Documents 2.6 vert)
+
+##### 3.1 Machine à états document
+- [ ] Transitions `pending` → `processing` → `ready` | `failed`
+- [ ] Exposition du statut dans le JSON document
+
+##### 3.2 Schéma `chunks` (accord pôle IA)
+- [ ] Migration minimale : `document_id`, `user_id`, texte, vecteur, métadonnées page
+- [ ] Model + cascade depuis `documents`
+
+##### 3.3 Job d’ingestion
+- [ ] Dispatch à l’upload
+- [ ] Appel contrat interne `ingest` (pôle IA)
+- [ ] Gestion échec → `failed` + log serveur
+
+##### 3.4 API statut pour le front
+- [ ] Relecture doc / éventuel endpoint léger de polling
+- [ ] Pas de chat tant que doc ≠ `ready`
+
+##### 3.5 Preuves Pont RAG
+- [ ] Feature (ou test job) : upload → processing → ready|failed
+
+#### 4. Chat API (après Pont 3.5 vert)
+
+##### 4.1 Données conversations
+- [ ] Migrations `conversations` / `messages`
+- [ ] Relations user / messages / sources
+
+##### 4.2 Poster une question
+- [ ] `POST /api/conversations` (+ ou thread existant)
+- [ ] `POST /api/conversations/{id}/messages`
+  - [ ] Retrieval **owner-scoped** top-K
+  - [ ] LLM uniquement sur chunks retenus
+  - [ ] Réponse `{ answer, sources, found }`
+
+##### 4.3 Historique
+- [ ] `GET /api/conversations`
+- [ ] `GET /api/conversations/{id}/messages`
+
+##### 4.4 Erreurs IA côté API
+- [ ] Mapping quota / timeout / indispo / réponse invalide
+- [ ] `message` utilisateur stable (aucun détail provider)
+
+##### 4.5 Preuves Chat
+- [ ] Question simple (1 doc)
+- [ ] Question multi-docs
+- [ ] Question sans info → `found: false`
+
+#### 5. Élargissement (uniquement si 1→4 verts)
+
+##### 5.1 Crédits & facturation
+- [ ] Quota gratuit
+  - [ ] Compteur requêtes / solde
+- [ ] Achat simulé (pack / abo)
+- [ ] Facture PDF + XML + historique
+- [ ] Table `ai_usage` (user, date, modèle, tokens, coût)
+
+##### 5.2 Admin
+- [ ] Rôle admin
+- [ ] Users : désactiver / supprimer
+- [ ] Vue documents / stats / coûts IA
+
+##### 5.3 Audit
+- [ ] Log actions (login, upload, delete, requête IA, achat)
+- [ ] Champs : date, user, action, IP
+
+##### 5.4 Prod & qualité
+- [ ] Script SQL livrable
+- [ ] Pint + filet de tests Feature restants
+- [ ] HTTPS Certbot · supervisor queues · backups MariaDB / fichiers
 
 ---
+
+
 
 ### 2. Frontend (React + Vite) — rôle A
 

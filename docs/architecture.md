@@ -2,20 +2,42 @@
 
 > Vue d’ensemble pour humains et agents. Le contrat HTTP reste dans [`api-contract.md`](api-contract.md).
 
-## Vue logique
+## Vue logique (profondeur d’abord)
+
+Chaîne unique (pas d’éventail de modules frères) :
 
 ```text
-[SPA React] ──Bearer──► [Laravel API]
-                            │
- synchrone                  ├── Auth / Users / Admin
-                            ├── Documents (upload, CRUD, ACL)
-                            ├── Crédits / factures / audit
-                            │
- async (queues)             └── Ingestion RAG
-                                  extract → chunk → embed → store
-                            │
- Q&A                        └── Retrieval + LLM
-                                  embed query → top-K (owner) → prompt → sources
+[SPA] ──Bearer──► [Laravel]
+└─ 1 Auth
+   └─ 1.1 users
+      └─ 1.2 register + e-mail
+         └─ 1.3 login Bearer
+            └─ 1.4 profil / MDP
+               └─ 1.5 durcissement
+                  └─ 1.6 preuves
+                     └─ 2 Documents + ACL
+                        └─ 2.1 schéma documents
+                           └─ 2.2 policy owner
+                              └─ 2.3 upload privé
+                                 └─ 2.4 CRUD + download
+                                    └─ 2.5 delete cascade
+                                       └─ 2.6 preuves
+                                          └─ 3 Pont RAG
+                                             └─ 3.1 statuts
+                                                └─ 3.2 chunks
+                                                   └─ 3.3 job ingest
+                                                      │  └─ extract → chunk → embed → store (+ user_id)
+                                                      └─ 3.4 API statut
+                                                         └─ 3.5 preuves
+                                                            └─ 4 Chat
+                                                               └─ 4.1 conversations
+                                                                  └─ 4.2 question
+                                                                     │  └─ embed → top-K owner → LLM → sources|refus
+                                                                     └─ 4.3 historique
+                                                                        └─ 4.4 erreurs IA UX
+                                                                           └─ 4.5 preuves
+                                                                              └─ 5 Élargir
+                                                                                 └─ crédits → admin → audit → prod
 ```
 
 ## Pipeline RAG
@@ -46,11 +68,24 @@
 | SPA, client OpenAPI | Frontend | Consomme `/docs/api.json` |
 | Apache, scripts setup, `.env` sync | Backend | Front build servi en prod |
 
-## Données (cible)
+## Données (MLD figé)
 
-Entités prévues : `users`, `documents`, `chunks` (embeddings), `conversations` / `messages`, crédits / achats / factures, `ai_usage`, `audit_logs`, rôles admin.
+Schéma créé via migrations Laravel (`backend/database/migrations/2026_12_11_1400*`).
 
-Détail colonnes / MLD : à figer avec le Backend puis référencer ici (lien migration ou SQL livrable).
+| Domaine | Tables |
+|---------|--------|
+| Auth / compte | `users` (+ `role`, `disabled_at`, `credit_balance`), `user_billing_profiles` |
+| Documents / RAG | `documents`, `chunks` (`embedding` = MariaDB `VECTOR(EMBED_DIM)` ; SQLite = longText tests) |
+| Chat | `conversations`, `messages`, `message_sources` |
+| TVA / catalogue | `tax_regimes`, `products` |
+| Paiement | `purchases`, `payments`, `payment_webhook_events` |
+| Facture | `invoice_sequences`, `invoices`, `invoice_parties`, `invoice_lines` |
+| Crédits / IA / audit | `credit_ledger`, `pricing_rates`, `ai_usage`, `audit_logs` |
+
+Structure seule : `php artisan migrate` (pas de seed requis).  
+Seeder TVA optionnel plus tard : `TaxRegimeSeeder`.
+
+Config associée : `backend/config/documind.php` + variables `BILLING_*` / `EMBED_DIM` dans [`.env.example`](../.env.example).
 
 ## Frontières anti-couplage
 

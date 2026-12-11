@@ -50,3 +50,21 @@
 - **Décision** : quota, timeout, indispo → messages utilisateur stables ; logs détaillés côté serveur.
 - **Pourquoi** : UX PME ; sécurité (pas de fuite stack/provider).
 - **Conséquence** : mapping d’erreurs dans l’API ; le front n’affiche pas les traces brutes.
+
+## ADR-009 — `user_id` dénormalisé sur `chunks`
+
+- **Décision** : chaque chunk porte `document_id` **et** `user_id`.
+- **Pourquoi** : filtre owner-scoped du retrieval vectoriel sans JOIN (ADR-001).
+- **Conséquence** : à l’ingest, recopier le `user_id` du document ; cascade delete depuis document/user.
+
+## ADR-010 — Facturation atomisée + Stripe-ready
+
+- **Décision** : `user_billing_profiles` ; `purchase` ≠ `payment` ≠ `invoice` ; parties dans `invoice_parties` ; TVA via `tax_regimes` ; Factur-X/UBL depuis snapshots ; webhooks idempotents (`payment_webhook_events`).
+- **Pourquoi** : mentions fiscales FR / EN 16931 ; paiement simulé puis Stripe Sandbox sans reschema.
+- **Conséquence** : pas de hard-delete user s’il a des factures ; fulfillment uniquement sur `payment.status = captured`.
+
+## ADR-011 — Solde crédits + ledger
+
+- **Décision** : `users.credit_balance` + mouvements immuables `credit_ledger` (pas de second compteur « free_queries »).
+- **Pourquoi** : quota gratuit = bonus d’inscription en crédits ; historique auditable.
+- **Conséquence** : toute conso / achat passe par une écriture ledger atomique avec le solde.

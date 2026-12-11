@@ -1,4 +1,14 @@
-# Laravel / PHP
+# Secrets / env (partout) — garder *.env.example versionnés
+.env
+.env.*
+!.env.example
+!**/.env.example
+.env.backup
+.env.production
+*.pem
+auth.json
+
+# Laravel / PHP (racine + filet si chemins hors backend/.gitignore)
 /.phpunit.cache
 /public/build
 /public/hot
@@ -6,25 +16,25 @@
 /storage/*.key
 /storage/pail
 /vendor
-.env
-.env.backup
-.env.production
+backend/vendor/
+backend/node_modules/
+backend/public/build
+backend/public/hot
+backend/public/storage
+backend/storage/*.key
 .phpactor.json
 .phpunit.result.cache
 Homestead.json
 Homestead.yaml
-auth.json
 
 # React / Frontend (Node, Vite, TypeScript)
 node_modules/
+frontend/node_modules/
 dist/
+frontend/dist/
 dist-ssr/
 build/
 coverage/
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
 .eslintcache
 *.tsbuildinfo
 *.local

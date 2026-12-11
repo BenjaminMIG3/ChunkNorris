@@ -1,0 +1,41 @@
+---
+description: Backend — couches Laravel, typage PHP moderne, tests et style
+globs: backend/**/*.php
+alwaysApply: false
+---
+
+# Conventions Laravel (backend)
+
+## Couches
+
+| Couche | Rôle | Interdit |
+|--------|------|----------|
+| Controller | HTTP in/out, status codes | SQL, appels LLM, logique métier |
+| FormRequest | validation + authorize mince | side-effects persistants |
+| Action / Service | un cas d’usage métier | dépendre de `Request` |
+| Job | travail long (ingest, embed) | réponses HTTP |
+| Model | persistence, relations, casts | orchestration RAG / HTTP |
+| Policy | ACL ressource | règles métier hors ownership |
+
+- Routes API-only ; resources / invokable controllers préférés aux « fat controllers ».
+- Transactions `DB::transaction` autour des écritures multi-tables.
+- Eager-load (`with`) pour éviter N+1 ; pas de `Document::all()` sans filtre propriétaire.
+
+## PHP / Laravel récents
+
+- Déclarer types de paramètres, retours, propriétés ; `declare(strict_types=1);` sur les nouveaux fichiers app.
+- Enums backed pour statuts (`ready`, `processing`…) ; casts Eloquent.
+- Exceptions métier dédiées ; mapper en JSON stable (`message`, `errors`) — **jamais** stack/provider IA au client.
+- Validation via FormRequest ; pas de `$request->validate()` dispersé si réutilisable.
+- Pint (`vendor/bin/pint --dirty`) avant de considérer le diff propre.
+
+## Tests
+
+- Feature pour endpoints / ACL ; Unit pour services purs.
+- Chaque bug de cloisonnement = test de non-régression `user_id`.
+- Pas de hits réseau LLM/embed réels en CI : fake / mock des ports.
+
+## Fichiers
+
+- Nouveaux endpoints : **même** changement = `docs/api-contract.md` + route Scramble.
+- Nouvelles variables : `.env.example` uniquement (jamais de secrets commités).

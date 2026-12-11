@@ -1,0 +1,39 @@
+---
+description: Backend — invariants DocuMind (ACL, RAG, secrets, API)
+globs: backend/**/*
+alwaysApply: false
+---
+
+# Invariants DocuMind (backend)
+
+À respecter **avant** toute « amélioration » locale. Détails : `AGENTS.md`, `docs/decisions.md`.
+
+## Cloisonnement (ADR-001)
+
+- Toute requête documents / chunks / embeddings / chat filtre par `user_id` du token Sanctum.
+- Pas d’accès par id nu sans ownership ; Policies + scopes de requête.
+- Fuite cross-user = bloquant, même en « debug » ou seed.
+
+## RAG strict (ADR-007)
+
+- Le LLM ne reçoit que les chunks top-K retenus pour le propriétaire.
+- Aucun chunk pertinent → réponse fixe « information introuvable dans vos documents » ; pas d’invention.
+- Chat uniquement sur documents `ready` (ADR-006 : ingest async).
+
+## Providers IA (ADR-002)
+
+- `LLM_*` et `EMBED_*` séparés ; aucune URL/clé hardcodée.
+- Swap provider = config + adaptateur, pas de branchement métier.
+
+## API & erreurs (ADR-004, ADR-005, ADR-008)
+
+- Bearer Sanctum pour l’API publique documentée.
+- Contrat : pas de nouvel endpoint / champ JSON sans `docs/api-contract.md` + Scramble.
+- Erreurs client stables ; détails techniques uniquement dans les logs serveur.
+
+## Hygiène absolue
+
+- Pas de secrets dans Git (`.env`, dumps, clés).
+- Pas de `dd` / `dump` / logs de contenu documentaire complet en prod.
+- Profondeur Auth → Docs → RAG → Chat avant largeur (crédits/admin).
+- Ne pas contredire une ADR sans accord équipe documenté.
