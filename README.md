@@ -1,167 +1,223 @@
 # DocuMind (`DocuMind_WEB_2026`)
 
-Plateforme web de gestion et d'analyse intelligente de documents.
+Assistant métier intelligent pour PME — **Projet Web EPITA 2A** (trinôme, ~15 h).
 
-## Architecture & Stack Technique
+Chaque utilisateur centralise ses documents (TXT, PDF texte, DOCX), les interroge en langage naturel, et obtient une réponse **sourcée** via un pipeline **RAG**. L’IA ne répond qu’à partir des documents du propriétaire.
 
-- **Backend :** Laravel (PHP 8.2+, API REST uniquement), Laravel Sanctum, Scramble (OpenAPI/Swagger)
-- **Base de données :** MariaDB
-- **Frontend :** React (Vite)
-- **IA :** Service / pipeline de traitement documentaire (extraction, indexation, résumé, Q&A / RAG)
-- **Hébergement :** Monorepo hébergé sur un **même VPS Linux (Debian)** sans Docker (**Nginx + PHP-FPM + MariaDB**)
-- **Dev local :** Supporté sur **Arch Linux** et **Debian/Ubuntu** via [`scripts/setup.sh`](scripts/setup.sh)
+---
+
+## Équipe & configuration
+
+Toutes les infos (équipe, VPS, DB, clés IA) sont dans **[`.env`](.env)** (exclu de Git).
+
+```bash
+cp .env.example .env   # une fois
+# puis édite .env à la main (remplace les CHANGE_ME)
+```
+
+| Variable | Rôle |
+|----------|------|
+| `TEAM_MEMBER_A/B/C` | Noms du trinôme (rôles A Web, B Documents, C IA) |
+| `VPS_PROD_*` / `GITHUB_URL` | Démo prod + dépôt |
+| `FIRST_COMMON_TEST` | Preuve du premier test commun |
+| `SERVER_NAME` / `FRONTEND_URL` | Apache + CORS Sanctum |
+| `DB_*` | MariaDB (`DB_PASSWORD` obligatoire avant setup) |
+| `LLM_*` / `EMBED_*` / `RAG_TOP_K` | Fournisseurs IA séparés (cahier des charges) |
+
+> Avant de coder : envoyer au professeur le lien GitHub, l’adresse du VPS de prod et la répartition (déjà dans `.env`).
+
+---
+
+## Architecture & stack
+
+| Couche | Choix |
+|--------|--------|
+| Infra imposée | **Debian 13**, **Apache 2**, PHP à jour, **MariaDB**, **HTTPS** (Let’s Encrypt) |
+| Backend | Laravel (API REST), Sanctum / Bearer token, Scramble (OpenAPI) |
+| Frontend | React (Vite), SPA responsive |
+| IA | Embeddings + LLM séparés (`.env` racine → sync `backend/.env`) |
+| Fournisseurs possibles | Cohere, Scaleway, OpenRouter, OpenAI, Mistral, Ollama, LiteLLM… |
+| Dev local | Arch Linux / Debian via [`scripts/setup_backend.sh`](scripts/setup_backend.sh) |
 
 ```text
 DocuMind_WEB_2026/
-├── backend/            # API Laravel (PHP + MariaDB)
-├── frontend/           # Application React (Vite)
-├── scripts/            # Scripts d'initialisation (setup.sh)
-├── .gitignore
+├── .env.example             # Placeholders (versionné)
+├── .env                     # Tes valeurs locales (gitignore)
+├── backend/                 # API Laravel + MariaDB
+├── frontend/                # SPA React (Vite)
+├── scripts/
+│   ├── setup_backend.sh     # Backend Arch / Debian (sans frontend)
+│   ├── setup_frontend.sh    # Frontend Arch / Debian (sans backend)
+│   └── apache/              # Template + VirtualHost généré
+├── PROJET WEB EPITA 2A.pdf  # Cahier des charges
 └── README.md
 ```
 
+**Cloisonnement :** mono-utilisateur côté données — un utilisateur n’interroge que ses propres documents. Multi-entreprises / partage = bonus.
+
 ---
 
-## Démarrage rapide (Backend)
+## Démarrage rapide
 
 ```bash
-chmod +x scripts/setup.sh
-./scripts/setup.sh          # Dev local (Arch Linux / Debian)
-./scripts/setup.sh --prod   # Production (VPS Debian)
+cp .env.example .env
+# Éditer .env (équipe / VPS / clés IA) — DB_PASSWORD peut rester CHANGE_ME
+chmod +x scripts/setup_backend.sh scripts/setup_frontend.sh
+
+./scripts/setup_backend.sh           # Backend (prompt DB si besoin)
+./scripts/setup_frontend.sh          # Frontend React + Vite (Node Arch/Debian)
+./scripts/setup_frontend.sh --prod   # + npm run build → frontend/dist
 ```
 
-Une fois initialisé :
-- API : `http://localhost:8000/api/health`
-- Documentation OpenAPI (Swagger UI) : `http://localhost:8000/docs/api`
+Les deux scripts sont indépendants : backend ↔ `frontend/`, frontend ↔ `backend/`.
+
+| Environnement | URLs |
+|---------------|------|
+| API Apache | `http://localhost/api/health` · `http://localhost/docs/api` |
+| API Artisan | `cd backend && php artisan serve` → `:8000` |
+| SPA Vite | `cd frontend && npm run dev` → `:5173` (`VITE_API_URL`) |
 
 ---
 
-## Découpage complet des tâches
+## Pipeline RAG (obligatoire)
 
-> **Note :** Cette checklist couvre l'ensemble des tâches techniques standards pour les 3 pôles. Elle pourra être complétée/affinée selon les spécifications exactes du cahier des charges.
+**Au dépôt du document**
 
----
+1. Upload (TXT / PDF texte / DOCX)
+2. Extraction du texte + découpage en chunks
+3. Embedding de chaque chunk
+4. Stockage texte + vecteur + source + propriétaire
 
-### 1. Partie Backend (Laravel + MariaDB)
+**À chaque question**
 
-#### Initialisation & Configuration
-- [x] Script d'initialisation multi-distro (`scripts/setup.sh` pour Arch Linux & Debian)
-- [x] Création du projet Laravel orienté API uniquement (sans Vite/Blade frontend)
-- [x] Configuration MariaDB (`DB_CONNECTION=mariadb`, base et utilisateur dédiés)
-- [x] Installation de Laravel Sanctum (`install:api`) et route `/api/health`
-- [x] Configuration CORS (`config/cors.php` avec `FRONTEND_URL` et `supports_credentials`)
-- [x] Documentation OpenAPI automatique avec Scramble (`/docs/api` et `/docs/api.json`)
+1. Embedding de la question (même modèle)
+2. Filtrage par propriétaire + similarité vectorielle (top-K configurable)
+3. Envoi **uniquement** des passages retenus au LLM (jamais le document entier)
+4. Réponse + sources, ou message « information introuvable dans vos documents »
 
-#### Base de données & Modélisation (MariaDB)
-- [ ] Concevoir le schéma relationnel (MCD/MLD) : `users`, `documents`, `folders`/`categories`, `tags`, `document_analyses` (résumés, statuts), `conversations`, `messages`, etc.
-- [ ] Écrire toutes les migrations Laravel avec clés étrangères, contraintes et index
-- [ ] Créer les `Models` Eloquent avec relations (`hasMany`, `belongsTo`, `belongsToMany`) et casts
-- [ ] Créer les `Factories` et `Seeders` pour le jeu de données de développement
-
-#### Authentification, Utilisateurs & Sécurité
-- [ ] Endpoints Auth : `POST /api/register`, `POST /api/login`, `POST /api/logout`, `GET /api/user`
-- [ ] Gestion du profil utilisateur (mise à jour infos, changement de mot de passe)
-- [ ] Gestion des rôles / permissions (si multi-rôles) et `Policies` Laravel (un utilisateur ne peut accéder qu'à ses documents)
-- [ ] Validation stricte de toutes les entrées via des `FormRequest` dédiés
-- [ ] Rate limiting sur les routes sensibles (login, upload, requêtes IA)
-
-#### Gestion des Documents & Stockage
-- [ ] Endpoint d'upload (`POST /api/documents`) avec validation MIME, extension et taille max
-- [ ] Stockage sécurisé des fichiers dans `storage/app/private` (jamais exposés directement en public)
-- [ ] CRUD complet des documents (`GET`, `POST`, `PATCH/PUT`, `DELETE`) avec pagination, tri et filtres
-- [ ] Gestion des dossiers / catégories / tags et recherche par titre ou métadonnées
-- [ ] Endpoint de téléchargement / prévisualisation sécurisé (vérification de propriété via Policy)
-
-#### Intégration avec la brique IA
-- [ ] Définir le contrat d'interface (API interne HTTP ou CLI/Queue) entre Laravel et le service IA
-- [ ] Mettre en place des **Jobs / Queues Laravel** (`database` driver sur MariaDB) pour traiter les documents de manière asynchrone
-- [ ] Suivi des statuts de traitement IA par document (`pending`, `processing`, `completed`, `failed`)
-- [ ] Endpoints IA exposés au frontend :
-  - [ ] Lancer/récupérer l'analyse ou le résumé d'un document
-  - [ ] Poser une question sur un ou plusieurs documents (création et historique des conversations/messages)
-- [ ] Gestion des erreurs, timeouts et retries en cas d'indisponibilité du service IA
-
-#### Qualité, Tests & Déploiement VPS (Debian)
-- [ ] Formatage du code avec Laravel Pint (`./vendor/bin/pint`)
-- [ ] Tests automatisés PHPUnit/Pest (`Feature` tests sur Auth, CRUD Documents, Permissions, Endpoints IA)
-- [ ] Configuration Nginx (sert `frontend/dist` sur `/` et proxy `/api` + `/docs` vers PHP-FPM)
-- [ ] Configuration HTTPS avec Certbot (Let's Encrypt)
-- [ ] Configuration `supervisor` pour `php artisan queue:work` et `cron` pour `php artisan schedule:run`
-- [ ] Script/procédure de sauvegarde automatique de MariaDB (`mariadb-dump`) et de `storage/app/private`
+**Soutenance :** ≥ 20 documents variés ; 1 question simple ; 1 multi-documents ; 1 sans réponse.
 
 ---
 
-### 2. Partie Frontend (React + Vite)
+## Découpage des tâches
 
-#### Initialisation & Architecture
-- [ ] Initialiser le projet React dans `frontend/` (`npm create vite@latest`)
-- [ ] Configurer TypeScript (recommandé), ESLint, Prettier et le routeur (`react-router-dom`)
-- [ ] Configurer les variables d'environnement (`VITE_API_URL`) et un client HTTP centralisé (`axios` ou `fetch` wrapper)
-- [ ] Mettre en place les intercepteurs HTTP (injection token Sanctum / cookies CSRF, gestion globale des erreurs `401`/`403`/`422`/`500`)
-- [ ] Générer ou typer les modèles API à partir du schéma OpenAPI `/docs/api.json`
+### 1. Backend (Laravel + MariaDB) — rôles B / C (+ A auth)
 
-#### Authentification & Navigation
-- [ ] Pages publiques : Connexion (`Login`), Inscription (`Register`), Mot de passe oublié (si prévu)
-- [ ] Gestion de l'état d'authentification (Context / Zustand / React Query) et persistance de session
-- [ ] Routes protégées (`PrivateRoute`) avec redirection automatique
-- [ ] Layout principal responsive (Navbar, Sidebar dossiers/navigation, menu utilisateur, déconnexion)
+#### Initialisation
+- [x] Script multi-distro (`scripts/setup_backend.sh`)
+- [x] Projet Laravel API-only
+- [x] MariaDB (`DB_CONNECTION=mariadb`)
+- [x] Sanctum + `/api/health`
+- [x] CORS + Scramble (`/docs/api`)
 
-#### Gestion Documentaire (UI/UX)
-- [ ] Dashboard principal (vue d'ensemble, documents récents, statistiques rapides)
-- [ ] Zone d'upload (drag & drop + sélecteur de fichiers, validation taille/format côté client, barre de progression)
-- [ ] Liste / grille des documents avec pagination, tri, filtres (dossiers, tags, statut IA) et barre de recherche
-- [ ] Page / modale de détail d'un document :
-  - [ ] Prévisualisation du document (PDF viewer / texte / image)
-  - [ ] Édition des métadonnées (titre, dossier, tags)
-  - [ ] Bouton de téléchargement et suppression avec modale de confirmation
-- [ ] Gestion des états UI : skeletons de chargement, états vides (*empty states*), notifications toast (succès/erreur)
+#### Schéma & modèles
+- [ ] MCD/MLD : `users`, `documents`, `chunks`/`embeddings`, `conversations`/`messages`, `credits`/`purchases`/`invoices`, `ai_usage`, `audit_logs`, rôles admin
+- [ ] Migrations, Models Eloquent, Factories / Seeders
+- [ ] Script SQL de création de base (livrable)
 
-#### Fonctionnalités IA côté Interface
-- [ ] Indicateur temps réel (polling ou WebSocket/SSE) du statut d'analyse du document (`En attente`, `Analyse en cours`, `Prêt`, `Erreur`)
-- [ ] Affichage structuré des résultats IA (résumé, points clés, mots-clés/catégories suggérés)
-- [ ] Interface de **Chat / Q&A documentaire** :
-  - [ ] Sélection d'un document ou d'un corpus de documents
-  - [ ] Fil de conversation (historique des questions/réponses, rendu Markdown)
-  - [ ] Affichage des sources / extraits cités par l'IA
-  - [ ] Gestion des états de génération (loader / streaming / bouton régénérer)
+#### Comptes & sécurité
+- [ ] Création de compte, **validation email**, connexion / déconnexion
+- [ ] Profil, changement de mot de passe, **mot de passe oublié**
+- [ ] Email unique comme identifiant ; messages d’erreur propres
+- [ ] Mots de passe hashés, CSRF, XSS, validation serveur, SQL préparé
+- [ ] Policies : accès strict aux documents du propriétaire
+- [ ] HTTPS (Apache + Certbot) ; rate limiting (login, upload, IA)
 
-#### Qualité, Tests & Build
-- [ ] Accessibilité de base (navigation clavier, contrastes, labels ARIA) et responsive mobile/desktop
-- [ ] Tests unitaires et composants (Vitest / React Testing Library) sur les flux critiques
-- [ ] Build de production (`npm run build`) et vérification du déploiement statique sous Nginx
+#### Documents
+- [ ] Upload + CRUD + métadonnées (titre, description, date, propriétaire)
+- [ ] Formats : TXT, PDF texte, DOCX (OCR scannés = bonus)
+- [ ] Stockage privé (`storage/app/private`) + téléchargement sécurisé
+- [ ] Propagation des suppressions (fichiers + chunks + vecteurs)
+
+#### API REST (Bearer)
+- [ ] Auth token Bearer (session cookie web ≠ suffisant pour l’API)
+- [ ] Liste / ajout / suppression documents
+- [ ] Consultation historique IA
+
+#### IA, coûts & e-commerce
+- [ ] Jobs / queues pour ingestion asynchrone (statuts `pending` → `failed`)
+- [ ] Contrat Laravel ↔ service embeddings / LLM
+- [ ] Journalisation IA : user, date, modèle, tokens, coût estimé (grille paramétrable)
+- [ ] Quota gratuit puis packs / abonnement (paiement simulé OK)
+- [ ] Factures **PDF** + **XML** + historique d’achats
+- [ ] Gestion erreurs IA (quota, timeout, indispo, réseau, réponse invalide) sans message technique côté UI
+
+#### Admin & traçabilité
+- [ ] Admin : utilisateurs (désactiver / supprimer), documents, stats, coûts IA
+- [ ] Logs : connexion, dépôt/suppression doc, requête IA, achat — champs min. date, user, action, IP
+
+#### Qualité & déploiement
+- [ ] Pint + tests Feature (Auth, Documents, ACL, IA, API Bearer)
+- [ ] VirtualHost **Apache** (SPA `frontend/dist` + proxy `/api`)
+- [ ] `supervisor` / cron (queues, schedule) + sauvegardes MariaDB / fichiers
 
 ---
 
-### 3. Partie Intelligence Artificielle (Traitement Documentaire & RAG)
+### 2. Frontend (React + Vite) — rôle A
 
-#### Architecture & Service IA
-- [ ] Choisir et structurer l'architecture du module IA (microservice Python **FastAPI** dédié sur le VPS en local `127.0.0.1:xxxx`, ou intégration directe API LLM)
-- [ ] Sécuriser la communication interne avec Laravel (token interne partagé, écoute uniquement sur `127.0.0.1`)
-- [ ] Définir les schémas d'entrée/sortie JSON (ingestion, indexation, résumé, Q&A) et endpoint `/health`
-- [ ] Configurer la gestion des clés API / modèles (`.env`, choix modèle local vs API externe)
+#### Socle
+- [ ] Init Vite + TypeScript, ESLint/Prettier, `react-router-dom`
+- [ ] Client HTTP (`VITE_API_URL`) + intercepteurs (token / CSRF, erreurs 401/403/422/500)
+- [ ] Typage depuis OpenAPI `/docs/api.json`
 
-#### Ingestion & Extraction de texte
-- [ ] Extracteurs multi-formats : PDF (texte natif), DOCX, TXT, Markdown
-- [ ] Pipeline OCR (ex. Tesseract / PaddleOCR) pour les PDF scannés ou images
-- [ ] Nettoyage et normalisation du texte extrait (suppression en-têtes/pieds de page répétitifs, encodage UTF-8)
-- [ ] Gestion des erreurs de fichiers corrompus, protégés par mot de passe ou vides
+#### Auth & navigation
+- [ ] Login, Register, validation email, mot de passe oublié
+- [ ] Session (Context / Zustand / React Query) + routes protégées
+- [ ] Layout responsive (nav, espace docs, menu user)
 
-#### Indexation & Recherche Sémantique (RAG)
-- [ ] Stratégie de découpage (*chunking*) adaptée (taille de chunk, overlap, conservation des métadonnées : numéro de page, titre, ID document)
-- [ ] Génération des embeddings vectoriels pour chaque chunk
-- [ ] Stockage et interrogation des vecteurs (base vectorielle locale légère : Qdrant, Chroma, FAISS ou MariaDB Vector selon version)
-- [ ] Recherche hybride / filtrage par `user_id` et `document_id` (cloisonnement strict des données entre utilisateurs)
+#### Documents & chat
+- [ ] Upload (drag & drop), liste / détail, édition métadonnées, suppression
+- [ ] Chat Q&A : réponse Markdown + **sources** ; cas « pas d’info »
+- [ ] Indicateur de statut d’analyse ; empty states / toasts
+- [ ] Quota / achat crédits / factures branchés à l’UI
+- [ ] Espace admin (comptes, docs, stats, coûts)
 
-#### Génération & Fonctionnalités IA Core
-- [ ] **Résumé automatique :** prompt engineering structuré (résumé court, points clés, plan)
-- [ ] **Classification / Tagging automatique :** suggestion de catégories et mots-clés
-- [ ] **Q&A / Chat RAG :**
-  - [ ] Récupération des passages les plus pertinents (*Top-K*, re-ranking éventuel)
-  - [ ] Prompt système strict limitant les hallucinations (répondre uniquement à partir du contexte fourni, citer les sources/pages)
-  - [ ] Prise en compte de l'historique de conversation (reformulation de question contextuelle)
+#### Qualité
+- [ ] A11y de base + responsive
+- [ ] Build prod (`npm run build`) servi par Apache
 
-#### Fiabilité, Performance & Évaluation
-- [ ] Gestion des limites de tokens, timeouts, retries et fallback gracieux
-- [ ] Logging des appels IA (latence, tokens consommés, erreurs) sans fuite de données sensibles
-- [ ] Jeu de tests d'évaluation (documents variés : longs, scannés, multi-colonnes, tableaux) pour valider la qualité des extractions et des réponses
-- [ ] Déploiement en service `systemd` sur le VPS Debian (démarrage automatique au boot et redémarrage sur crash)
+---
+
+### 3. Intelligence artificielle (RAG) — rôles B / C
+
+#### Service & config
+- [ ] Architecture (service dédié ou intégration Laravel) ; clés en `.env`
+- [ ] Changer de fournisseur **sans** modifier le code métier
+- [ ] Schémas JSON (ingest, search, chat) + `/health`
+
+#### Ingestion & retrieval
+- [ ] Extracteurs TXT / PDF texte / DOCX (+ OCR bonus)
+- [ ] Chunking (taille, overlap, métadonnées page / doc)
+- [ ] Embeddings + stockage vectoriel (**MariaDB VECTOR** recommandé)
+- [ ] Recherche sémantique top-K + filtre `user_id` (FULLTEXT seul = insuffisant)
+
+#### Génération
+- [ ] Prompt strict anti-hallucination + citations de sources
+- [ ] Historique de conversation / reformulation contextuelle
+- [ ] Preuves H1 : ① un vecteur sur une phrase ; ② une réponse LLM à partir de ce passage
+
+---
+
+## Jalons indicatifs (15 h)
+
+| Créneau | Objectif | Focus |
+|---------|----------|--------|
+| H0 → H1 | Cadrer | Git, HTTPS, comptes test, schéma SQL, 1er appel embed + LLM |
+| H1 → H5 | Relier | Login + upload TXT + chat + sources dans le navigateur |
+| H5 → H9 | Isoler | ACL, PDF/DOCX, filtre owner, coûts / timeouts |
+| H9 → H12 | Compléter | Crédits, factures, admin, API Bearer |
+| H12 → H15 | Livrer | Install fraîche, corpus ≥ 20 docs, démo RAG + cas d’échec |
+
+À chaque jalon : merge, test sur la **même** version, preuve tirée de l’application. Relecture à deux avant merge (surtout code assisté par IA).
+
+---
+
+## Livrables
+
+- [ ] Code source commenté (historique Git exploitable)
+- [ ] Script SQL de création de base
+- [ ] Documentation d’installation
+- [ ] Guide utilisateur
+- [ ] Démo fonctionnelle + présentation architecture + explication RAG
+
+**Bonus possibles :** 2FA, ANN MariaDB, recherche hybride, reranking, OCR, multi-entreprises, partage, Swagger (déjà amorcé), Docker, tests auto, Stripe Sandbox.
