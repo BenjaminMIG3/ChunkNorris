@@ -17,12 +17,26 @@ return [
         ? max(1, (int) env('EMBED_DIM'))
         : 1536,
 
+    'rag_top_k' => is_numeric(env('RAG_TOP_K'))
+        ? max(1, (int) env('RAG_TOP_K'))
+        : 5,
+
+    'signup_bonus_credits' => is_numeric(env('SIGNUP_BONUS_CREDITS'))
+        ? max(0, (int) env('SIGNUP_BONUS_CREDITS'))
+        : 20,
+
+    'documents' => [
+        'max_upload_kb' => is_numeric(env('DOCUMENTS_MAX_UPLOAD_KB'))
+            ? max(1, (int) env('DOCUMENTS_MAX_UPLOAD_KB'))
+            : 10_240,
+    ],
+
     'billing' => [
         'invoice_prefix' => env('BILLING_INVOICE_PREFIX', 'DM'),
         'default_tax_regime_code' => env('BILLING_DEFAULT_TAX_REGIME_CODE', 'FR_STANDARD_20'),
         'facturx_profile' => env('BILLING_FACTURX_PROFILE', 'en16931'),
         'seller' => [
-            'name' => env('BILLING_SELLER_NAME', 'DocuMind'),
+            'name' => env('BILLING_SELLER_NAME', 'ChunkNorris'),
             'address' => env('BILLING_SELLER_ADDRESS'),
             'city' => env('BILLING_SELLER_CITY'),
             'postal_code' => env('BILLING_SELLER_POSTAL_CODE'),

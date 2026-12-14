@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# DocuMind — setup frontend uniquement (React + Vite)
+# ChunkNorris — setup frontend uniquement (React + Vite)
 # Supporte : Arch Linux (dev) et Debian / Ubuntu (prod VPS)
 # Usage    : ./scripts/setup_frontend.sh [--prod]
 # Ne touche PAS au backend/
@@ -153,7 +153,7 @@ ensure_node
 scaffold_vite() {
     log "Création du projet React (Vite + TypeScript) dans frontend/..."
     local tmp app_dir
-    tmp="$(mktemp -d /tmp/documind-fe.XXXXXX)"
+    tmp="$(mktemp -d /tmp/chunknorris-fe.XXXXXX)"
     app_dir="$tmp/app"
 
     # create-vite v9+ demande linter/devtools en TTY → --no-interactive obligatoire
@@ -197,7 +197,7 @@ fi
 # ------------------------------------------------------------------------------
 [[ -f "$ROOT_ENV" ]] || err "Fichier manquant : $ROOT_ENV (cp .env.example .env)"
 upsert_env "$ROOT_ENV" "VITE_API_URL" "$VITE_API_URL"
-upsert_env "$ROOT_ENV" "VITE_APP_NAME" "${VITE_APP_NAME:-DocuMind}"
+upsert_env "$ROOT_ENV" "VITE_APP_NAME" "${VITE_APP_NAME:-ChunkNorris}"
 upsert_env "$ROOT_ENV" "FRONTEND_URL" "$FRONTEND_URL"
 ok ".env racine à jour (VITE_API_URL=$VITE_API_URL)"
 

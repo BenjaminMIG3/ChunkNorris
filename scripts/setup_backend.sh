@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# DocuMind — setup backend uniquement (Laravel + MariaDB + Apache)
+# ChunkNorris — setup backend uniquement (Laravel + MariaDB + Apache)
 # Supporte : Arch Linux (dev) et Debian / Ubuntu (prod VPS)
 # Usage    : ./scripts/setup_backend.sh [--prod]
 # Ne touche PAS au frontend/
@@ -18,8 +18,8 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BACKEND_DIR="$PROJECT_DIR/backend"
 ROOT_ENV="$PROJECT_DIR/.env"
 ROOT_ENV_EXAMPLE="$PROJECT_DIR/.env.example"
-APACHE_TEMPLATE="$SCRIPT_DIR/apache/documind.conf.in"
-GENERATED_VHOST="$SCRIPT_DIR/apache/documind.conf"
+APACHE_TEMPLATE="$SCRIPT_DIR/apache/chunknorris.conf.in"
+GENERATED_VHOST="$SCRIPT_DIR/apache/chunknorris.conf"
 
 log()  { printf "\n\033[1;34m[INFO]\033[0m %s\n" "$1"; }
 ok()   { printf "\033[1;32m[OK]\033[0m %s\n" "$1"; }
@@ -101,8 +101,8 @@ fi
 
 load_dotenv "$ROOT_ENV" || err "Impossible de lire $ROOT_ENV"
 
-DB_NAME="${DB_DATABASE:-${DB_NAME:-documind}}"
-DB_USER="${DB_USERNAME:-${DB_USER:-documind_user}}"
+DB_NAME="${DB_DATABASE:-${DB_NAME:-chunknorris}}"
+DB_USER="${DB_USERNAME:-${DB_USER:-chunknorris_user}}"
 DB_PASS="${DB_PASSWORD:-${DB_PASS:-}}"
 DB_HOST="${DB_HOST:-127.0.0.1}"
 DB_PORT="${DB_PORT:-3306}"
@@ -233,15 +233,15 @@ install_vhost_arch() {
     ensure_apache_modules_arch
 
     sudo mkdir -p /etc/httpd/conf/vhosts
-    sudo cp "$GENERATED_VHOST" /etc/httpd/conf/vhosts/documind.conf
+    sudo cp "$GENERATED_VHOST" /etc/httpd/conf/vhosts/chunknorris.conf
 
     local vhosts_extra="/etc/httpd/conf/extra/httpd-vhosts.conf"
-    if [[ -f "$vhosts_extra" ]] && ! grep -q 'vhosts/documind.conf' "$vhosts_extra"; then
-        sudo cp "$vhosts_extra" "${vhosts_extra}.bak.documind"
-        # Remplace les vhosts d'exemple (DocumentRoot fantômes) par DocuMind
+    if [[ -f "$vhosts_extra" ]] && ! grep -q 'vhosts/chunknorris.conf' "$vhosts_extra"; then
+        sudo cp "$vhosts_extra" "${vhosts_extra}.bak.chunknorris"
+        # Remplace les vhosts d'exemple (DocumentRoot fantômes) par ChunkNorris
         sudo tee "$vhosts_extra" >/dev/null <<'VHOSTS'
-# DocuMind — géré par scripts/setup_backend.sh (backup : httpd-vhosts.conf.bak.documind)
-Include conf/vhosts/documind.conf
+# ChunkNorris — géré par scripts/setup_backend.sh (backup : httpd-vhosts.conf.bak.chunknorris)
+Include conf/vhosts/chunknorris.conf
 VHOSTS
     fi
 
@@ -271,9 +271,9 @@ install_vhost_debian() {
         sudo a2enconf "${fpm_conf%.conf}" >/dev/null || true
     fi
 
-    sudo cp "$GENERATED_VHOST" /etc/apache2/sites-available/documind.conf
+    sudo cp "$GENERATED_VHOST" /etc/apache2/sites-available/chunknorris.conf
     sudo a2dissite 000-default >/dev/null 2>&1 || true
-    sudo a2ensite documind >/dev/null
+    sudo a2ensite chunknorris >/dev/null
 
     local web_user="www-data"
     sudo chown -R "$USER:$web_user" "$BACKEND_DIR/storage" "$BACKEND_DIR/bootstrap/cache"
@@ -314,7 +314,7 @@ setup_arch() {
     local php_ini="/etc/php/php.ini"
     if [[ -f "$php_ini" ]]; then
         log "Activation des extensions PHP dans $php_ini..."
-        for ext in pdo_mysql mysqli bcmath curl intl zip gd; do
+        for ext in pdo_mysql mysqli pdo_sqlite sqlite3 bcmath curl intl zip gd; do
             sudo sed -i "s/^;extension=${ext}/extension=${ext}/" "$php_ini"
         done
         # FPM lit aussi php.ini ; s'assurer que cgi.fix_path n'est pas bloquant
@@ -395,7 +395,9 @@ fi
 # 2. Base MariaDB
 # ------------------------------------------------------------------------------
 log "Configuration de la base '$DB_NAME' et de l'utilisateur '$DB_USER'..."
-sudo mariadb <<EOF
+# MariaDB 11+/13 : le client active TLS par défaut ; les certificats auto
+# locaux peuvent être « not yet valid » → --skip-ssl pour l’admin local.
+sudo mariadb --skip-ssl <<EOF
 CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS '${DB_USER}'@'127.0.0.1' IDENTIFIED BY '${DB_PASS}';
 CREATE USER IF NOT EXISTS '${DB_USER}'@'localhost' IDENTIFIED BY '${DB_PASS}';
@@ -416,7 +418,7 @@ rm -f "$BACKEND_DIR/.gitkeep"
 if [[ ! -f "$BACKEND_DIR/composer.json" ]]; then
     log "Création du projet Laravel (API uniquement) dans $BACKEND_DIR..."
     # Scaffold hors du dossier cible puis copie (évite "directory is not empty")
-    local_tmp="$(mktemp -d /tmp/documind-be.XXXXXX)"
+    local_tmp="$(mktemp -d /tmp/chunknorris-be.XXXXXX)"
     composer create-project laravel/laravel "$local_tmp/app"
     shopt -s dotglob nullglob
     for item in "$local_tmp/app"/*; do
@@ -451,7 +453,7 @@ fi
 
 # .env unique à la racine (Laravel via useEnvironmentPath)
 log "Configuration Laravel depuis $ROOT_ENV ..."
-upsert_env "$ROOT_ENV" "APP_NAME" "DocuMind"
+upsert_env "$ROOT_ENV" "APP_NAME" "ChunkNorris"
 upsert_env "$ROOT_ENV" "APP_URL" "$APP_URL"
 upsert_env "$ROOT_ENV" "DB_CONNECTION" "${DB_CONNECTION:-mariadb}"
 upsert_env "$ROOT_ENV" "DB_HOST" "$DB_HOST"

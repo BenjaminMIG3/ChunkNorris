@@ -13,6 +13,9 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
-        // Seeds métier (tax_regimes, etc.) : plus tard, hors structure BDD.
+        $this->call([
+            DemoUserSeeder::class,
+            ProductCatalogSeeder::class,
+        ]);
     }
 }

@@ -1,4 +1,4 @@
-# Contrat API DocuMind
+# Contrat API ChunkNorris
 
 > **Référence multi-agents.** Toute évolution HTTP/JSON = mise à jour ici + routes Scramble dans le même changement.  
 > Source générée : `GET /docs/api.json` · UI : `/docs/api`.
@@ -18,6 +18,25 @@ Statuts HTTP usuels : `200` / `201` / `204` · `401` · `403` · `404` · `422` 
 
 ---
 
+## Schéma partagé — `User`
+
+```json
+{
+  "id": 1,
+  "name": "Alice Martin",
+  "email": "alice@example.com",
+  "email_verified_at": "2026-12-14T12:00:00+00:00",
+  "role": "user",
+  "credit_balance": 0,
+  "created_at": "2026-12-14T12:00:00+00:00",
+  "updated_at": "2026-12-14T12:00:00+00:00"
+}
+```
+
+Champs absents du JSON public : `password`, `remember_token`, `disabled_at`.
+
+---
+
 ## Implémenté
 
 ### `GET /api/health` — public
@@ -26,50 +45,128 @@ Statuts HTTP usuels : `200` / `201` / `204` · `401` · `403` · `404` · `422` 
 { "status": "ok" }
 ```
 
-### `GET /api/user` — Bearer
+### Auth
 
-Utilisateur authentifié (forme Laravel Sanctum / modèle User — à figer ci-dessous dès le schéma profil stabilisé).
+Rate limit : `throttle:auth` (5 req/min/IP) sur register, login, forgot/reset password, renvoi de vérif.
 
----
+#### `POST /api/register` — public
 
-## À figer (ne pas inventer côté agent)
+Body : `{ "name", "email", "password", "password_confirmation" }`  
+Règles : email unique ; password ≥ 8, confirmé.  
+Réponse `201` :
 
-Tant qu’une section est **TBD**, proposer le schéma dans une PR / message d’équipe **avant** d’écrire le code consommateur (front ou service IA).
+```json
+{
+  "message": "Inscription réussie. Vérifiez votre adresse e-mail.",
+  "user": { "...": "User" }
+}
+```
 
-### Auth — TBD
+Pas de token tant que l’e-mail n’est pas vérifié. Envoie la notification de vérification.
+
+#### `POST /api/login` — public
+
+Body : `{ "email", "password" }`  
+Réponse `200` :
+
+```json
+{
+  "token": "<plainTextToken>",
+  "token_type": "Bearer",
+  "user": { "...": "User" }
+}
+```
+
+| Cas | HTTP | `message` |
+|-----|------|-----------|
+| Identifiants invalides | `422` | via `errors.email` (« Identifiants incorrects. ») |
+| E-mail non vérifié | `403` | `Veuillez vérifier votre adresse e-mail.` |
+| Compte désactivé | `403` | `Compte désactivé.` |
+
+#### `POST /api/logout` — Bearer
+
+Réponse `204` (invalide le token courant).
+
+#### `GET /api/user` — Bearer
+
+Réponse `200` : objet `User` (auth sans exiger e-mail vérifié, pour permettre le renvoi de vérif).
+
+#### `PATCH /api/user` — Bearer
+
+Body (partiel) : `{ "name"? , "email"? }`  
+Si `email` change : `email_verified_at` remis à `null` + renvoi de la notification.  
+Réponse `200` : `User`.
+
+#### `PUT /api/user/password` — Bearer
+
+Body : `{ "current_password", "password", "password_confirmation" }`  
+Réponse `200` : `{ "message": "Mot de passe mis à jour." }`
+
+#### `POST /api/forgot-password` — public
+
+Body : `{ "email" }`  
+Réponse `200` toujours (pas d’énumération) : `{ "message": "Si un compte existe, un e-mail de réinitialisation a été envoyé." }`
+
+#### `POST /api/reset-password` — public
+
+Body : `{ "token", "email", "password", "password_confirmation" }`  
+Réponse `200` : `{ "message": "Mot de passe réinitialisé." }`  
+Lien e-mail : `{FRONTEND_URL}/reset-password?token=…&email=…` (la SPA appelle ensuite cette API).
+
+#### `GET /api/email/verify/{id}/{hash}` — public, URL signée
+
+Réponse `200` : `{ "message": "Adresse e-mail vérifiée." }`  
+Déjà vérifié : `200` idempotent. Signature invalide / expirée : `403`.
+
+#### `POST /api/email/verification-notification` — Bearer
+
+Renvoie la notification si non vérifié.  
+Réponse `200` : `{ "message": "Lien de vérification envoyé." }`  
+Déjà vérifié : `200` : `{ "message": "Adresse e-mail déjà vérifiée." }`
+
+### Documents — Bearer
+
+Schéma `Document` :
+
+```json
+{
+  "id": 1,
+  "title": "Contrat",
+  "description": null,
+  "original_filename": "contrat.txt",
+  "mime_type": "text/plain",
+  "byte_size": 1200,
+  "status": "pending",
+  "error_code": null,
+  "processed_at": null,
+  "created_at": "…",
+  "updated_at": "…"
+}
+```
+
+`status` : `pending` | `processing` | `ready` | `failed`.
+
+| Méthode | Chemin | Réponse |
+|---------|--------|---------|
+| `GET` | `/api/documents` | pagination `data[]` Document (owner only) |
+| `POST` | `/api/documents` | multipart `file` + `title?` + `description?` → `201` Document ; dispatch ingest async |
+| `GET` | `/api/documents/{id}` | Document |
+| `PATCH` | `/api/documents/{id}` | `title?` / `description?` |
+| `DELETE` | `/api/documents/{id}` | `204` + fichier + chunks |
+| `GET` | `/api/documents/{id}/download` | stream fichier |
+
+Hors owner → `403`.
+
+### Chat / RAG — Bearer
 
 | Méthode | Chemin | Notes |
 |---------|--------|--------|
-| `POST` | `/api/register` | email unique, validation email |
-| `POST` | `/api/login` | → token Bearer |
-| `POST` | `/api/logout` | invalidation token |
-| `POST` | `/api/forgot-password` | |
-| `POST` | `/api/reset-password` | |
-| `POST` | `/api/email/verification-notification` | |
+| `GET` | `/api/conversations` | liste owner |
+| `POST` | `/api/conversations` | `{ "title"? }` → `201` |
+| `GET` | `/api/conversations/{id}/messages` | historique + sources |
+| `POST` | `/api/conversations/{id}/messages` | `{ "content" }` → réponse RAG |
 
-### Documents — TBD
-
-| Méthode | Chemin | Notes |
-|---------|--------|--------|
-| `GET` | `/api/documents` | liste du propriétaire |
-| `POST` | `/api/documents` | multipart : fichier + métadonnées |
-| `GET` | `/api/documents/{id}` | |
-| `PATCH` | `/api/documents/{id}` | métadonnées |
-| `DELETE` | `/api/documents/{id}` | cascade fichiers + chunks |
-| `GET` | `/api/documents/{id}/download` | stream sécurisé |
-
-Champs document (cible) : `id`, `title`, `description`, `status` (`pending`\|`processing`\|`ready`\|`failed`), `created_at`, `updated_at`, …
-
-### Chat / RAG — TBD
-
-| Méthode | Chemin | Notes |
-|---------|--------|--------|
-| `GET` | `/api/conversations` | historique |
-| `POST` | `/api/conversations` | créer fil |
-| `POST` | `/api/conversations/{id}/messages` | question → réponse + sources |
-| `GET` | `/api/conversations/{id}/messages` | |
-
-Réponse message (cible) :
+`POST .../messages` → `201` :
 
 ```json
 {
@@ -77,23 +174,49 @@ Réponse message (cible) :
   "sources": [
     { "document_id": 1, "chunk_id": 10, "title": "…", "excerpt": "…" }
   ],
-  "found": true
+  "found": true,
+  "message": { "id": 2, "role": "assistant", "content": "…", "found": true, "sources": [] }
 }
 ```
 
-Si rien de pertinent : `found: false`, `answer` = message métier d’absence d’info, `sources: []`.
+Si rien de pertinent : `found: false`, `answer` = `Information introuvable dans vos documents`, `sources: []`.  
+Débite 1 crédit. Solde insuffisant → `402`. IA indispo → `503` (message UX stable).
 
-### Crédits / facturation — TBD
+### Crédits — Bearer
 
-Packs, solde, achat simulé, factures PDF/XML, historique.
+| Méthode | Chemin | Notes |
+|---------|--------|--------|
+| `GET` | `/api/credits` | `{ credit_balance, ledger[] }` |
+| `GET` | `/api/credits/products` | packs actifs |
+| `POST` | `/api/credits/purchase-simulated` | `{ product_id }` → `purchase` + `payment` (captured) + `invoice` + ledger |
 
-### Admin — TBD
+Réponse achat `201` : `{ message, credit_balance, purchase_id, payment_id, invoice: { id, number, amount_ttc_cents } }`.
 
-Users (désactiver / supprimer), documents globaux, stats, coûts IA — rôle admin uniquement.
+À l’inscription : bonus `SIGNUP_BONUS_CREDITS` (défaut 20) via ledger `signup_bonus`.
 
-### Usage IA / audit — TBD
+### Factures — Bearer
 
-Journal : user, date, modèle, tokens, coût estimé ; audit : date, user, action, IP.
+| Méthode | Chemin | Notes |
+|---------|--------|--------|
+| `GET` | `/api/invoices` | liste owner (`data[]`) |
+| `GET` | `/api/invoices/{id}/pdf` | download PDF (snapshot) |
+| `GET` | `/api/invoices/{id}/xml` | download XML profil Factur-X (snapshot simplifié) |
+
+Hors owner → `403`. PDF/XML stockés sous `storage/app/private/invoices/{user_id}/`.
+
+### Admin — Bearer + rôle `admin`
+
+| Méthode | Chemin | Notes |
+|---------|--------|--------|
+| `GET` | `/api/admin/users` | liste paginée |
+| `POST` | `/api/admin/users/{id}/disable` | `disabled_at` + révocation tokens |
+| `DELETE` | `/api/admin/users/{id}` | hard-delete refusé si factures (`422`) |
+| `GET` | `/api/admin/stats` | users/docs + `ai_usage` coûts + audit récent |
+
+### Audit & usage IA (serveur)
+
+Écritures `audit_logs` : `auth.login`, `document.upload`, `document.delete`, `chat.query`, `credits.purchase_simulated`, `admin.user.disable`, `admin.user.delete`.  
+Écritures `ai_usage` : `ingest` (job document), `generate` (chat).
 
 ---
 
