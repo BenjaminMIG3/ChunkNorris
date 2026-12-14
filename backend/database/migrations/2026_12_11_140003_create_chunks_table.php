@@ -36,7 +36,7 @@ return new class extends Migration
     private function addEmbeddingColumn(): void
     {
         $driver = Schema::getConnection()->getDriverName();
-        $dim = (int) config('documind.embed_dim');
+        $dim = (int) config('chunknorris.embed_dim');
 
         if (in_array($driver, ['mariadb', 'mysql'], true)) {
             DB::statement("ALTER TABLE chunks ADD COLUMN embedding VECTOR({$dim}) NOT NULL AFTER page_number");

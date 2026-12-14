@@ -37,7 +37,11 @@ return [
     |
     */
 
-    'guard' => ['web'],
+    /*
+     * ChunkNorris : API Bearer-only (ADR-004). Pas de fallback session `web`,
+     * sinon un user session en cache court-circuite l’invalidation du token.
+     */
+    'guard' => [],
 
     /*
     |--------------------------------------------------------------------------

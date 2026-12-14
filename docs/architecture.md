@@ -1,4 +1,4 @@
-# Architecture DocuMind
+# Architecture ChunkNorris
 
 > Vue d’ensemble pour humains et agents. Le contrat HTTP reste dans [`api-contract.md`](api-contract.md).
 
@@ -85,7 +85,7 @@ Schéma créé via migrations Laravel (`backend/database/migrations/2026_12_11_1
 Structure seule : `php artisan migrate` (pas de seed requis).  
 Seeder TVA optionnel plus tard : `TaxRegimeSeeder`.
 
-Config associée : `backend/config/documind.php` + variables `BILLING_*` / `EMBED_DIM` dans [`.env.example`](../.env.example).
+Config associée : `backend/config/chunknorris.php` + variables `BILLING_*` / `EMBED_DIM` dans [`.env.example`](../.env.example).
 
 ## Frontières anti-couplage
 

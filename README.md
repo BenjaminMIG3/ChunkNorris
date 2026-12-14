@@ -1,4 +1,4 @@
-# DocuMind (`DocuMind_WEB_2026`)
+# ChunkNorris (`ChunkNorris`)
 
 Assistant métier intelligent pour PME — **Projet Web EPITA 2A** (trinôme, ~15 h).
 
@@ -49,7 +49,7 @@ cp .env.example .env   # une fois
 | Dev local | Arch Linux / Debian via [`scripts/setup_backend.sh`](scripts/setup_backend.sh) |
 
 ```text
-DocuMind_WEB_2026/
+ChunkNorris/
 ├── .env.example             # Modèle unique (versionné) — Laravel + Vite
 ├── .env                     # Valeurs locales (gitignore)
 ├── backend/                 # API Laravel + MariaDB
@@ -168,44 +168,44 @@ Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, 
 #### 1. Auth (profondeur complète avant Documents)
 
 ##### 1.1 Données `users`
-- [ ] Schéma
-  - [ ] Migration : email unique, password hash, timestamps
-  - [ ] Champs vérif e-mail / reset token selon Laravel
-- [ ] Eloquent
-  - [ ] Model `User` + casts / hidden
-  - [ ] Factory + seeder (Alice / Bruno de démo)
+- [x] Schéma
+  - [x] Migration : email unique, password hash, timestamps
+  - [x] Champs vérif e-mail / reset token selon Laravel
+- [x] Eloquent
+  - [x] Model `User` + casts / hidden
+  - [x] Factory + seeder (Alice / Bruno de démo)
 
 ##### 1.2 Inscription + validation e-mail
-- [ ] `POST /api/register`
-  - [ ] FormRequest (email unique, règles MDP)
-  - [ ] Création user + réponse stable
-- [ ] Vérification e-mail
-  - [ ] Envoi notification
-  - [ ] Route de confirmation
-  - [ ] Refus login si non vérifié (si retenu)
+- [x] `POST /api/register`
+  - [x] FormRequest (email unique, règles MDP)
+  - [x] Création user + réponse stable
+- [x] Vérification e-mail
+  - [x] Envoi notification
+  - [x] Route de confirmation
+  - [x] Refus login si non vérifié (si retenu)
 
 ##### 1.3 Session Bearer
-- [ ] `POST /api/login` → token Sanctum
-- [ ] `POST /api/logout` → invalidation
-- [ ] `GET /api/user` → profil courant
-- [ ] Documenter dans Scramble + `docs/api-contract.md`
+- [x] `POST /api/login` → token Sanctum
+- [x] `POST /api/logout` → invalidation
+- [x] `GET /api/user` → profil courant
+- [x] Documenter dans Scramble + `docs/api-contract.md`
 
 ##### 1.4 Compte (après Bearer OK)
-- [ ] Profil
-  - [ ] Lecture / mise à jour infos
-- [ ] Mot de passe
-  - [ ] Changement (ancien + nouveau)
-  - [ ] Mot de passe oublié (demande + reset)
+- [x] Profil
+  - [x] Lecture / mise à jour infos
+- [x] Mot de passe
+  - [x] Changement (ancien + nouveau)
+  - [x] Mot de passe oublié (demande + reset)
 
 ##### 1.5 Durcissement Auth
-- [ ] Hash bcrypt/argon
-- [ ] Messages d’erreur propres (pas de fuite « user exists » abusive)
-- [ ] Rate limit login / register / reset
-- [ ] CSRF / XSS / validation serveur (baseline Laravel)
+- [x] Hash bcrypt/argon
+- [x] Messages d’erreur propres (pas de fuite « user exists » abusive)
+- [x] Rate limit login / register / reset
+- [x] CSRF / XSS / validation serveur (baseline Laravel)
 
 ##### 1.6 Preuves Auth
-- [ ] Feature : register → verify → login → me → logout
-- [ ] Feature : mauvais MDP / email dupliqué / token invalide
+- [x] Feature : register → verify → login → me → logout
+- [x] Feature : mauvais MDP / email dupliqué / token invalide
 
 #### 2. Documents + ACL (après Auth 1.6 vert)
 

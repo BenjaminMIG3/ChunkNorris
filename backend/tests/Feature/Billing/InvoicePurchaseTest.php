@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Billing;
+
+use App\Models\User;
+use Database\Seeders\ProductCatalogSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+final class InvoicePurchaseTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_simulated_purchase_creates_payment_invoice_and_files(): void
+    {
+        Storage::fake('local');
+        $this->seed(ProductCatalogSeeder::class);
+        $user = User::factory()->create(['credit_balance' => 0]);
+        Sanctum::actingAs($user);
+
+        $productId = $this->getJson('/api/credits/products')->json('data.0.id');
+
+        $purchase = $this->postJson('/api/credits/purchase-simulated', [
+            'product_id' => $productId,
+        ])->assertCreated()
+            ->assertJsonStructure(['purchase_id', 'payment_id', 'invoice' => ['id', 'number']]);
+
+        $invoiceId = $purchase->json('invoice.id');
+
+        $this->getJson('/api/invoices')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $invoiceId);
+
+        $this->get('/api/invoices/'.$invoiceId.'/pdf')->assertOk();
+        $this->get('/api/invoices/'.$invoiceId.'/xml')->assertOk();
+    }
+
+    public function test_admin_cannot_delete_user_with_invoices(): void
+    {
+        Storage::fake('local');
+        $this->seed(ProductCatalogSeeder::class);
+        $admin = User::factory()->admin()->create();
+        $user = User::factory()->create(['credit_balance' => 0]);
+
+        Sanctum::actingAs($user);
+        $productId = $this->getJson('/api/credits/products')->json('data.0.id');
+        $this->postJson('/api/credits/purchase-simulated', ['product_id' => $productId])->assertCreated();
+
+        Sanctum::actingAs($admin);
+        $this->deleteJson('/api/admin/users/'.$user->id)
+            ->assertStatus(422);
+
+        $this->getJson('/api/admin/stats')
+            ->assertOk()
+            ->assertJsonStructure(['users_total', 'ai_usage_rows', 'audit_recent']);
+    }
+}

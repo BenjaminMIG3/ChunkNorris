@@ -1,10 +1,10 @@
 ---
-description: Backend — invariants DocuMind (ACL, RAG, secrets, API)
+description: Backend — invariants ChunkNorris (ACL, RAG, secrets, API)
 globs: backend/**/*
 alwaysApply: false
 ---
 
-# Invariants DocuMind (backend)
+# Invariants ChunkNorris (backend)
 
 À respecter **avant** toute « amélioration » locale. Détails : `AGENTS.md`, `docs/decisions.md`.
 

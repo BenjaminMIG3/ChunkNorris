@@ -1,4 +1,4 @@
-# DocuMind — VirtualHost Apache (généré par scripts/setup_backend.sh)
+# ChunkNorris — VirtualHost Apache (généré par scripts/setup_backend.sh)
 # Placeholders : __SERVER_NAME__ __PROJECT_DIR__ __PHP_FPM_SOCK__ __LOG_DIR__
 #
 # API Laravel uniquement (DocumentRoot → backend/public).
@@ -22,6 +22,6 @@
 
     DirectoryIndex index.php
 
-    ErrorLog "__LOG_DIR__/documind-error.log"
-    CustomLog "__LOG_DIR__/documind-access.log" combined
+    ErrorLog "__LOG_DIR__/chunknorris-error.log"
+    CustomLog "__LOG_DIR__/chunknorris-access.log" combined
 </VirtualHost>

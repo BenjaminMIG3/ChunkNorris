@@ -1,4 +1,4 @@
-# DocuMind — contexte agents
+# ChunkNorris — contexte agents
 
 > Source de vérité courte pour toute IA (Cursor, Claude Code, etc.).
 > Détails : [`docs/`](docs/). Ne pas dupliquer ce fichier ailleurs.

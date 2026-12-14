@@ -43,7 +43,7 @@ yarn-error.log*
 pnpm-debug.log*
 
 # Générés par setup_backend.sh
-scripts/apache/documind.conf
+scripts/apache/chunknorris.conf
 
 # IDEs & OS
 /.fleet
