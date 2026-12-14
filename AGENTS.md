@@ -73,6 +73,7 @@ cd frontend && npm run build
 | [`docs/api-contract.md`](docs/api-contract.md) | Endpoints + schémas (référence multi-agents) |
 | [`docs/decisions.md`](docs/decisions.md) | Décisions et raisons (ADR courts) |
 | [`README.md`](README.md) | Install, jalons, livrables EPITA |
+| [`docs/deploy-debian-vps.md`](docs/deploy-debian-vps.md) | Déploiement prod VPS Debian (Apache, HTTPS, queues, Stripe) |
 
 Compléments locaux (générés / outillage) :
 

@@ -27,6 +27,11 @@ final class FakeStripeBillingClient implements StripeBillingClient
 
     public bool $rejectWebhookSignature = false;
 
+    /** @var list<string> */
+    public array $expiredSessions = [];
+
+    public bool $expireThrows = false;
+
     public function isConfigured(): bool
     {
         return $this->configured;
@@ -73,17 +78,21 @@ final class FakeStripeBillingClient implements StripeBillingClient
         return array_shift($this->webhookQueue);
     }
 
+    public function expireCheckoutSession(string $sessionId): void
+    {
+        if ($this->expireThrows) {
+            throw new RuntimeException('Session already expired.');
+        }
+
+        $this->expiredSessions[] = $sessionId;
+    }
+
     /**
      * @param  array<string, mixed>  $session
      */
     public function queueCheckoutCompleted(array $session, string $eventId = 'evt_test_1'): void
     {
-        $event = new stdClass;
-        $event->id = $eventId;
-        $event->type = 'checkout.session.completed';
-        $event->data = new stdClass;
-        $event->data->object = (object) $session;
-        $this->webhookQueue[] = $event;
+        $this->queueEvent('checkout.session.completed', $session, $eventId);
     }
 
     /**
@@ -91,11 +100,60 @@ final class FakeStripeBillingClient implements StripeBillingClient
      */
     public function queueCheckoutExpired(array $session, string $eventId = 'evt_test_expired'): void
     {
+        $this->queueEvent('checkout.session.expired', $session, $eventId);
+    }
+
+    /**
+     * @param  array<string, mixed>  $intent
+     */
+    public function queuePaymentIntentFailed(array $intent, string $eventId = 'evt_pi_failed'): void
+    {
+        $this->queueEvent('payment_intent.payment_failed', $intent, $eventId);
+    }
+
+    /**
+     * @param  array<string, mixed>  $charge
+     */
+    public function queueChargeRefunded(array $charge, string $eventId = 'evt_refund'): void
+    {
+        $this->queueEvent('charge.refunded', $charge, $eventId);
+    }
+
+    /**
+     * @param  array<string, mixed>  $dispute
+     */
+    public function queueDisputeCreated(array $dispute, string $eventId = 'evt_dispute'): void
+    {
+        $this->queueEvent('charge.dispute.created', $dispute, $eventId);
+    }
+
+    /**
+     * @param  array<string, mixed>  $object
+     */
+    private function queueEvent(string $type, array $object, string $eventId): void
+    {
         $event = new stdClass;
         $event->id = $eventId;
-        $event->type = 'checkout.session.expired';
+        $event->type = $type;
         $event->data = new stdClass;
-        $event->data->object = (object) $session;
+        $event->data->object = $this->toObject($object);
         $this->webhookQueue[] = $event;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function toObject(array $data): object
+    {
+        $out = new stdClass;
+        foreach ($data as $key => $value) {
+            if (is_array($value)) {
+                $out->{$key} = $this->toObject($value);
+            } else {
+                $out->{$key} = $value;
+            }
+        }
+
+        return $out;
     }
 }

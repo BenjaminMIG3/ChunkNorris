@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Billing;
 
 use App\Contracts\StripeBillingClient;
+use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\PaymentWebhookEvent;
 use App\Models\User;
@@ -182,5 +183,169 @@ final class StripeCheckoutTest extends TestCase
             'failure_code' => 'checkout_expired',
         ]);
         $this->assertInstanceOf(Payment::class, Payment::query()->find($paymentId));
+    }
+
+    public function test_webhook_payment_intent_failed_marks_pending(): void
+    {
+        $this->seed(ProductCatalogSeeder::class);
+        $user = User::factory()->create(['credit_balance' => 0]);
+        Sanctum::actingAs($user);
+
+        $productId = collect($this->getJson('/api/credits/products')->json('data'))
+            ->firstWhere('code', 'PACK_50')['id'];
+        $checkout = $this->postJson('/api/credits/checkout', ['product_id' => $productId])->assertCreated();
+        $paymentId = (int) $checkout->json('payment_id');
+
+        $this->stripe->queuePaymentIntentFailed([
+            'id' => 'pi_failed_1',
+            'metadata' => ['payment_id' => (string) $paymentId],
+            'last_payment_error' => ['code' => 'card_declined'],
+        ], 'evt_pi_failed');
+
+        $this->postJson('/api/webhooks/stripe', [], [
+            'Stripe-Signature' => 't=1,v1=fake',
+        ])->assertOk();
+
+        $this->assertSame(0, $user->fresh()->credit_balance);
+        $this->assertDatabaseHas('payments', [
+            'id' => $paymentId,
+            'status' => 'failed',
+            'failure_code' => 'card_declined',
+            'provider_payment_id' => 'pi_failed_1',
+        ]);
+    }
+
+    public function test_webhook_refund_reverses_credits_and_credits_invoice(): void
+    {
+        Storage::fake('local');
+        $this->seed(ProductCatalogSeeder::class);
+        $user = User::factory()->create(['credit_balance' => 0]);
+        Sanctum::actingAs($user);
+
+        $productId = collect($this->getJson('/api/credits/products')->json('data'))
+            ->firstWhere('code', 'PACK_50')['id'];
+        $checkout = $this->postJson('/api/credits/checkout', ['product_id' => $productId])->assertCreated();
+        $paymentId = (int) $checkout->json('payment_id');
+        $sessionId = (string) $checkout->json('session_id');
+
+        $this->stripe->queueCheckoutCompleted([
+            'id' => $sessionId,
+            'payment_status' => 'paid',
+            'payment_intent' => 'pi_refund_me',
+            'metadata' => (object) ['payment_id' => (string) $paymentId],
+        ], 'evt_paid_then_refund');
+
+        $this->postJson('/api/webhooks/stripe', [], [
+            'Stripe-Signature' => 't=1,v1=fake',
+        ])->assertOk();
+        $this->assertSame(50, $user->fresh()->credit_balance);
+
+        $this->stripe->queueChargeRefunded([
+            'id' => 'ch_1',
+            'payment_intent' => 'pi_refund_me',
+        ], 'evt_refund_1');
+
+        $this->postJson('/api/webhooks/stripe', [], [
+            'Stripe-Signature' => 't=1,v1=fake',
+        ])->assertOk();
+
+        $this->assertSame(0, $user->fresh()->credit_balance);
+        $this->assertDatabaseHas('payments', [
+            'id' => $paymentId,
+            'status' => 'refunded',
+        ]);
+        $this->assertDatabaseHas('credit_ledger', [
+            'user_id' => $user->id,
+            'delta' => -50,
+            'reason' => 'refund',
+        ]);
+        $this->assertSame('credited', Invoice::query()->where('payment_id', $paymentId)->value('status'));
+
+        // idempotent
+        $this->stripe->queueChargeRefunded([
+            'id' => 'ch_1',
+            'payment_intent' => 'pi_refund_me',
+        ], 'evt_refund_1');
+        $this->postJson('/api/webhooks/stripe', [], [
+            'Stripe-Signature' => 't=1,v1=fake',
+        ])->assertOk();
+        $this->assertSame(0, $user->fresh()->credit_balance);
+    }
+
+    public function test_webhook_dispute_reverses_credits(): void
+    {
+        Storage::fake('local');
+        $this->seed(ProductCatalogSeeder::class);
+        $user = User::factory()->create(['credit_balance' => 0]);
+        Sanctum::actingAs($user);
+
+        $productId = collect($this->getJson('/api/credits/products')->json('data'))
+            ->firstWhere('code', 'PACK_50')['id'];
+        $checkout = $this->postJson('/api/credits/checkout', ['product_id' => $productId])->assertCreated();
+        $paymentId = (int) $checkout->json('payment_id');
+        $sessionId = (string) $checkout->json('session_id');
+
+        $this->stripe->queueCheckoutCompleted([
+            'id' => $sessionId,
+            'payment_status' => 'paid',
+            'payment_intent' => 'pi_dispute_me',
+            'metadata' => (object) ['payment_id' => (string) $paymentId],
+        ], 'evt_paid_dispute');
+        $this->postJson('/api/webhooks/stripe', [], ['Stripe-Signature' => 't=1,v1=fake'])->assertOk();
+
+        $this->stripe->queueDisputeCreated([
+            'id' => 'dp_1',
+            'payment_intent' => 'pi_dispute_me',
+        ], 'evt_dispute_1');
+        $this->postJson('/api/webhooks/stripe', [], ['Stripe-Signature' => 't=1,v1=fake'])->assertOk();
+
+        $this->assertSame(0, $user->fresh()->credit_balance);
+        $this->assertDatabaseHas('payments', [
+            'id' => $paymentId,
+            'status' => 'disputed',
+        ]);
+        $this->assertDatabaseHas('credit_ledger', [
+            'user_id' => $user->id,
+            'reason' => 'chargeback',
+            'delta' => -50,
+        ]);
+    }
+
+    public function test_user_can_cancel_pending_checkout(): void
+    {
+        $this->seed(ProductCatalogSeeder::class);
+        $user = User::factory()->create(['credit_balance' => 0]);
+        Sanctum::actingAs($user);
+
+        $productId = collect($this->getJson('/api/credits/products')->json('data'))
+            ->firstWhere('code', 'PACK_50')['id'];
+        $checkout = $this->postJson('/api/credits/checkout', ['product_id' => $productId])->assertCreated();
+        $paymentId = (int) $checkout->json('payment_id');
+
+        $this->postJson('/api/credits/payments/'.$paymentId.'/cancel')
+            ->assertOk()
+            ->assertJsonPath('status', 'failed');
+
+        $this->assertSame(['cs_test_fake'], $this->stripe->expiredSessions);
+        $this->assertDatabaseHas('payments', [
+            'id' => $paymentId,
+            'status' => 'failed',
+            'failure_code' => 'user_cancelled',
+        ]);
+    }
+
+    public function test_user_cannot_cancel_other_user_payment(): void
+    {
+        $this->seed(ProductCatalogSeeder::class);
+        $owner = User::factory()->create(['credit_balance' => 0]);
+        Sanctum::actingAs($owner);
+        $productId = collect($this->getJson('/api/credits/products')->json('data'))
+            ->firstWhere('code', 'PACK_50')['id'];
+        $paymentId = (int) $this->postJson('/api/credits/checkout', ['product_id' => $productId])
+            ->assertCreated()
+            ->json('payment_id');
+
+        Sanctum::actingAs(User::factory()->create());
+        $this->postJson('/api/credits/payments/'.$paymentId.'/cancel')->assertForbidden();
     }
 }

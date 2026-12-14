@@ -59,6 +59,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/credits', [CreditController::class, 'show']);
     Route::get('/credits/products', [CreditController::class, 'products']);
     Route::post('/credits/checkout', [CreditController::class, 'checkout']);
+    Route::post('/credits/payments/{payment}/cancel', [CreditController::class, 'cancelCheckout']);
     Route::post('/credits/purchase-simulated', [CreditController::class, 'purchaseSimulated']);
 
     Route::get('/invoices', [InvoiceController::class, 'index']);

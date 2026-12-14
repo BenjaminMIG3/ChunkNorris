@@ -81,6 +81,14 @@ final class StripeSdkBillingClient implements StripeBillingClient
                 'payment_id' => (string) $paymentId,
                 'product_id' => (string) $product->id,
             ],
+            'payment_intent_data' => [
+                'metadata' => [
+                    'user_id' => (string) $user->id,
+                    'purchase_id' => (string) $purchase->id,
+                    'payment_id' => (string) $paymentId,
+                    'product_id' => (string) $product->id,
+                ],
+            ],
         ]);
 
         $url = $session->url;
@@ -106,6 +114,11 @@ final class StripeSdkBillingClient implements StripeBillingClient
         } catch (UnexpectedValueException|SignatureVerificationException $e) {
             throw new RuntimeException('Invalid Stripe webhook signature.', 0, $e);
         }
+    }
+
+    public function expireCheckoutSession(string $sessionId): void
+    {
+        $this->client()->checkout->sessions->expire($sessionId);
     }
 
     private function client(): StripeClient

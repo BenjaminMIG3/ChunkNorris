@@ -19,7 +19,7 @@ API_HOST="${API_HOST:-127.0.0.1}"
 API_PORT="${API_PORT:-8000}"
 VITE_PORT="${VITE_PORT:-5173}"
 STRIPE_FORWARD_URL="${STRIPE_FORWARD_URL:-http://localhost:${API_PORT}/api/webhooks/stripe}"
-STRIPE_EVENTS="${STRIPE_EVENTS:-checkout.session.completed,checkout.session.expired}"
+STRIPE_EVENTS="${STRIPE_EVENTS:-checkout.session.completed,checkout.session.expired,payment_intent.payment_failed,charge.refunded,charge.dispute.created}"
 
 WITH_STRIPE=true
 WITH_QUEUE=true

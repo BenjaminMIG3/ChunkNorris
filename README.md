@@ -82,6 +82,8 @@ chmod +x scripts/setup_backend.sh scripts/setup_frontend.sh
 ./scripts/setup_frontend.sh --prod   # + npm run build → frontend/dist
 ```
 
+**Production VPS Debian (pas à pas)** : [`docs/deploy-debian-vps.md`](docs/deploy-debian-vps.md) — DNS, `.env` prod, `setup_* --prod`, Apache SPA+API, Certbot, Supervisor (queues), Stripe live, backups, redeploy.
+
 Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, et inversement).
 
 | Environnement | URLs |
@@ -308,10 +310,10 @@ Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, 
   - [x] Succès `checkout.session.completed` + `paid` → `FulfillCapturedPurchase` (crédits + facture PDF/XML)
   - [x] Échec session `checkout.session.expired` → payment/purchase `failed` (pas de crédits ni facture)
   - [x] Config `.env` (`STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`) + `./scripts/dev_all.sh`
-- [ ] Stripe — suite (hors MVP actuel)
-  - [ ] Webhook `payment_intent.payment_failed` (carte refusée) → `payment.status=failed` + `failure_code`
-  - [ ] Remboursements / chargebacks (`charge.refunded`, `charge.dispute.*`) → reverse ledger + avoir / statut facture
-  - [ ] Annulation explicite avant redirect (endpoint cancel session ou poll statut `pending`)
+- [x] Stripe — suite
+  - [x] Webhook `payment_intent.payment_failed` → `payment.status=failed` + `failure_code`
+  - [x] Remboursements / chargebacks (`charge.refunded`, `charge.dispute.created`) → reverse ledger + facture `credited`
+  - [x] `POST /api/credits/payments/{payment}/cancel` (expire session + `user_cancelled`)
 - [x] Facture PDF + XML + historique
 - [x] Table `ai_usage` (user, date, modèle, tokens, coût)
 
@@ -351,22 +353,31 @@ Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, 
 - [ ] Indicateur de statut d’analyse ; empty states / toasts
 - [ ] Espace admin (comptes, docs, stats, coûts)
 
-#### Crédits, paiements & Stripe (à brancher sur l’API existante)
-- [ ] Afficher le solde `GET /api/credits` (et débiter UX sur chat `402`)
-- [ ] Page / modal boutique : lister `GET /api/credits/products`
+#### Crédits, paiements & Stripe (API backend **prête** — UI à faire)
+
+> Contrats : [`docs/api-contract.md`](docs/api-contract.md). OpenAPI : `/docs/api.json`.
+
+##### Boutique & solde
+- [ ] Afficher le solde `GET /api/credits` (+ ledger) ; badge nav
+- [ ] UX chat : solde insuffisant → **HTTP 402** « Crédits insuffisants. » + CTA boutique
+- [ ] Page / modal boutique : `GET /api/credits/products`
   - [ ] Distinguer **unité** (`credits_unit`) vs **packs** (`credits_pack`)
-  - [ ] Afficher prix HT, TTC, €/crédit (`price_per_credit_ht_cents`)
-- [ ] Achat Stripe : `POST /api/credits/checkout` → redirect navigateur vers `checkout_url`
-- [ ] Retour front `STRIPE_SUCCESS_PATH` / `STRIPE_CANCEL_PATH` (défaut `/credits?checkout=success|cancel`)
-  - [ ] Success : toast + refresh solde / ledger (+ facture si déjà émise)
-  - [ ] Cancel : message neutre, pas de crédit ajouté
-- [ ] Fallback dev sans clés : bouton « achat simulé » → `POST /api/credits/purchase-simulated`
-- [ ] Historique factures : `GET /api/invoices` + téléchargement PDF/XML
-- [ ] Exposer `VITE_` / config pour `STRIPE_PUBLISHABLE_KEY` si besoin UI (Checkout redirect n’impose pas Stripe.js)
-- [ ] Stripe UI — suite (hors MVP, dépend API suite)
-  - [ ] Afficher échec carte / paiement refusé (après webhook `payment_failed`)
-  - [ ] Afficher remboursement / litige (solde + facture / avoir)
-  - [ ] UX abandon panier (cancel Stripe + statut achat `pending`→`failed` si API dispo)
+  - [ ] Afficher HT, TVA, TTC, €/crédit (`price_per_credit_ht_cents`)
+
+##### Checkout Stripe
+- [ ] Achat : `POST /api/credits/checkout` `{ product_id }` → `window.location = checkout_url`
+- [ ] Stocker `payment_id` / `session_id` (sessionStorage) pour cancel / retour
+- [ ] Retour `?checkout=success|cancel` (`STRIPE_SUCCESS_PATH` / `STRIPE_CANCEL_PATH`)
+  - [ ] Success : toast + refresh solde / ledger (+ lien factures)
+  - [ ] Cancel query : message neutre (pas de crédit)
+- [ ] Abandon panier explicite : `POST /api/credits/payments/{payment_id}/cancel` → statut `failed`
+- [ ] Fallback dev sans clés Stripe : « Achat simulé » → `POST /api/credits/purchase-simulated`
+
+##### Factures & suite UX
+- [ ] Historique : `GET /api/invoices` + download PDF/XML
+- [ ] Afficher facture `credited` après remboursement / litige (solde déjà reversé côté API)
+- [ ] Message UX si paiement refusé (retour cancel / poll solde inchangé après `payment_failed`)
+- [ ] `STRIPE_PUBLISHABLE_KEY` optionnel (Checkout redirect n’impose pas Stripe.js)
 
 #### Qualité
 - [ ] A11y de base + responsive
@@ -424,10 +435,10 @@ Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, 
 |--------|------|--------|
 | Backend catalogue | **Fait** | Unité + 5 packs, pricing HT dégressif, seed + OpenAPI |
 | Backend Stripe MVP | **Fait** | Checkout + webhook `completed`/`expired` ; crédits + facture au `captured` |
-| Backend Stripe suite | **À faire** | `payment_failed`, remboursements/chargebacks, cancel explicite session |
+| Backend Stripe suite | **Fait** | `payment_failed`, refund/dispute reverse, `POST .../payments/{id}/cancel` |
 | Backend simulé | **Fait** | `purchase-simulated` pour CI / sans clés |
 | Frontend boutique MVP | **À faire** | UI packs/unité, redirect Checkout, retour success/cancel, factures |
-| Frontend Stripe suite | **À faire** | UX échec carte, remboursement/litige, abandon panier |
+| Frontend Stripe suite | **À faire** | UX échec carte, remboursement/litige, abandon panier (API cancel prête) |
 | Ops local | **Fait** | `./scripts/dev_all.sh` + variables `STRIPE_*` dans [`.env.example`](.env.example) |
 
 Référence contrats : [`docs/api-contract.md`](docs/api-contract.md) (crédits / checkout / webhooks / factures).

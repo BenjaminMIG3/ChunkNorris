@@ -189,10 +189,12 @@ Débite 1 crédit. Solde insuffisant → `402`. IA indispo → `503` (message UX
 | `GET` | `/api/credits` | `{ credit_balance, ledger[] }` |
 | `GET` | `/api/credits/products` | catalogue actif (unité + packs) : `type`=`credits_unit`\|`credits_pack`, HT/TVA/TTC, `price_per_credit_ht_cents` |
 | `POST` | `/api/credits/checkout` | `{ product_id }` → session Stripe Checkout (`pending`) ; solde **après** webhook `captured` |
+| `POST` | `/api/credits/payments/{payment}/cancel` | annule un paiement `pending` (expire session Stripe) → `failed` / `user_cancelled` |
 | `POST` | `/api/credits/purchase-simulated` | `{ product_id }` → `purchase` + `payment` (captured) + `invoice` + ledger |
 
 Réponse checkout `201` : `{ checkout_url, purchase_id, payment_id, session_id }`.  
 Stripe non configuré → `503` message UX stable.  
+Cancel `200` : `{ message, payment_id, purchase_id, status }` ; hors owner → `403` ; non pending → `422`.  
 Réponse achat simulé `201` : `{ message, credit_balance, purchase_id, payment_id, invoice: { id, number, amount_ttc_cents } }`.
 
 ### Webhooks — public
@@ -200,6 +202,8 @@ Réponse achat simulé `201` : `{ message, credit_balance, purchase_id, payment_
 | Méthode | Chemin | Notes |
 |---------|--------|--------|
 | `POST` | `/api/webhooks/stripe` | raw body + header `Stripe-Signature` ; `{ received: true }` ; idempotent via `payment_webhook_events` |
+
+Événements traités : `checkout.session.completed` (paid → crédits + facture), `checkout.session.expired` / `payment_intent.payment_failed` (pending → `failed`), `charge.refunded` (reverse ledger + facture `credited`), `charge.dispute.created` (idem reverse, statut `disputed`).
 
 À l’inscription : bonus `SIGNUP_BONUS_CREDITS` (défaut 20) via ledger `signup_bonus`.
 
@@ -224,7 +228,7 @@ Hors owner → `403`. PDF/XML stockés sous `storage/app/private/invoices/{user_
 
 ### Audit & usage IA (serveur)
 
-Écritures `audit_logs` : `auth.login`, `document.upload`, `document.delete`, `chat.query`, `credits.purchase_simulated`, `credits.purchase_stripe`, `admin.user.disable`, `admin.user.delete`.  
+Écritures `audit_logs` : `auth.login`, `document.upload`, `document.delete`, `chat.query`, `credits.purchase_simulated`, `credits.purchase_stripe`, `credits.checkout_cancelled`, `credits.refund_stripe`, `credits.chargeback_stripe`, `admin.user.disable`, `admin.user.delete`.  
 Écritures `ai_usage` : `ingest` (job document), `generate` (chat).
 
 ---

@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\Billing\CancelStripeCheckout;
 use App\Actions\Billing\CreateStripeCheckout;
 use App\Actions\Billing\FulfillSimulatedPurchase;
 use App\Http\Controllers\Controller;
 use App\Models\CreditLedgerEntry;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -89,6 +91,24 @@ final class CreditController extends Controller
             'payment_id' => $result['payment_id'],
             'session_id' => $result['session_id'],
         ], 201);
+    }
+
+    public function cancelCheckout(
+        Request $request,
+        Payment $payment,
+        CancelStripeCheckout $cancel,
+    ): JsonResponse {
+        /** @var User $user */
+        $user = $request->user();
+
+        $result = $cancel->handle($user, $payment, $request);
+
+        return response()->json([
+            'message' => 'Paiement annulé.',
+            'payment_id' => $result['payment_id'],
+            'purchase_id' => $result['purchase_id'],
+            'status' => $result['status'],
+        ]);
     }
 
     public function purchaseSimulated(
