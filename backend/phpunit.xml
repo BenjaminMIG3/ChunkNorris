@@ -16,6 +16,10 @@
         <include>
             <directory>app</directory>
         </include>
+        <exclude>
+            <!-- Adaptateur SDK Stripe (I/O réseau) : couvert via FakeStripeBillingClient en Feature -->
+            <file>app/Services/Stripe/StripeSdkBillingClient.php</file>
+        </exclude>
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>

@@ -124,6 +124,28 @@ fi
 # ------------------------------------------------------------------------------
 # Helpers Apache / PHP-FPM
 # ------------------------------------------------------------------------------
+# Active Xdebug en mode coverage (CLI) pour php artisan test --coverage --min=80
+enable_php_xdebug_coverage() {
+    local ini="${1:-/etc/php/conf.d/xdebug.ini}"
+    local dir
+    dir="$(dirname "$ini")"
+    if [[ ! -d "$dir" ]]; then
+        warn "Dossier conf.d PHP introuvable ($dir) — Xdebug non configuré."
+        return 0
+    fi
+    log "Configuration Xdebug (mode=coverage) → $ini"
+    sudo tee "$ini" >/dev/null <<'EOF'
+; ChunkNorris — coverage CLI (php artisan test --coverage --min=80)
+zend_extension=xdebug
+xdebug.mode=coverage
+EOF
+    if php -m 2>/dev/null | grep -qi '^xdebug$'; then
+        ok "Xdebug chargé (coverage)."
+    else
+        warn "Xdebug installé mais non listé par php -m — vérifie $ini"
+    fi
+}
+
 detect_php_fpm_sock() {
     local sock
     for sock in \
@@ -309,7 +331,7 @@ setup_arch() {
     log "Détection : Arch Linux (dev)"
     sudo pacman -Syu --needed --noconfirm \
         apache php php-fpm composer mariadb unzip git \
-        php-gd php-intl php-sqlite
+        php-gd php-intl php-sqlite xdebug
 
     local php_ini="/etc/php/php.ini"
     if [[ -f "$php_ini" ]]; then
@@ -320,6 +342,9 @@ setup_arch() {
         # FPM lit aussi php.ini ; s'assurer que cgi.fix_path n'est pas bloquant
         ok "Extensions PHP activées."
     fi
+
+    # Paquet Arch livre xdebug.ini commenté — on force mode coverage
+    enable_php_xdebug_coverage "/etc/php/conf.d/xdebug.ini"
 
     # Socket FPM clair et accessible à httpd
     local fpm_www="/etc/php/php-fpm.d/www.conf"
@@ -351,6 +376,34 @@ setup_debian() {
         apache2 mariadb-server unzip git curl ca-certificates lsb-release \
         php-fpm php-cli php-mysql php-mbstring php-xml php-curl php-zip \
         php-bcmath php-intl php-gd
+
+    # Xdebug : coverage local uniquement (pas en --prod)
+    if [[ "$PROD_MODE" != true ]]; then
+        if sudo DEBIAN_FRONTEND=noninteractive apt-get install -y php-xdebug; then
+            # Debian : conf souvent dans mods-available / conf.d
+            if [[ -f /etc/php/*/mods-available/xdebug.ini ]]; then
+                # active via phpenmod si dispo
+                if command -v phpenmod >/dev/null 2>&1; then
+                    sudo phpenmod xdebug || true
+                fi
+            fi
+            local deb_ini
+            deb_ini="$(ls -1 /etc/php/*/mods-available/xdebug.ini 2>/dev/null | head -n1 || true)"
+            if [[ -n "$deb_ini" ]]; then
+                enable_php_xdebug_coverage "$deb_ini"
+                # conf.d symlink often points here; also write cli conf.d if present
+                local cli_ini
+                cli_ini="$(ls -1d /etc/php/*/cli/conf.d 2>/dev/null | head -n1 || true)"
+                if [[ -n "$cli_ini" ]]; then
+                    enable_php_xdebug_coverage "${cli_ini}/20-xdebug.ini"
+                fi
+            else
+                enable_php_xdebug_coverage "/etc/php/conf.d/xdebug.ini"
+            fi
+        else
+            warn "php-xdebug absent des dépôts — coverage via ./scripts/test_backend_coverage.sh (nix)"
+        fi
+    fi
 
     # Retirer Nginx s'il était installé par une ancienne version du script
     if dpkg -l nginx 2>/dev/null | grep -q '^ii'; then
@@ -531,6 +584,8 @@ echo "VirtualHost : $GENERATED_VHOST"
 echo "API via Apache : http://${SERVER_NAME}/api/health"
 echo "Docs OpenAPI   : http://${SERVER_NAME}/docs/api"
 echo "Artisan (alt.) : cd $BACKEND_DIR && php artisan serve"
+echo "Coverage (≥80%) : cd backend && composer test:coverage"
+echo "                  ou ./scripts/test_backend_coverage.sh"
 if is_arch; then
     echo "Services : sudo systemctl status httpd php-fpm mariadb"
 else

@@ -187,10 +187,19 @@ Débite 1 crédit. Solde insuffisant → `402`. IA indispo → `503` (message UX
 | Méthode | Chemin | Notes |
 |---------|--------|--------|
 | `GET` | `/api/credits` | `{ credit_balance, ledger[] }` |
-| `GET` | `/api/credits/products` | packs actifs |
+| `GET` | `/api/credits/products` | catalogue actif (unité + packs) : `type`=`credits_unit`\|`credits_pack`, HT/TVA/TTC, `price_per_credit_ht_cents` |
+| `POST` | `/api/credits/checkout` | `{ product_id }` → session Stripe Checkout (`pending`) ; solde **après** webhook `captured` |
 | `POST` | `/api/credits/purchase-simulated` | `{ product_id }` → `purchase` + `payment` (captured) + `invoice` + ledger |
 
-Réponse achat `201` : `{ message, credit_balance, purchase_id, payment_id, invoice: { id, number, amount_ttc_cents } }`.
+Réponse checkout `201` : `{ checkout_url, purchase_id, payment_id, session_id }`.  
+Stripe non configuré → `503` message UX stable.  
+Réponse achat simulé `201` : `{ message, credit_balance, purchase_id, payment_id, invoice: { id, number, amount_ttc_cents } }`.
+
+### Webhooks — public
+
+| Méthode | Chemin | Notes |
+|---------|--------|--------|
+| `POST` | `/api/webhooks/stripe` | raw body + header `Stripe-Signature` ; `{ received: true }` ; idempotent via `payment_webhook_events` |
 
 À l’inscription : bonus `SIGNUP_BONUS_CREDITS` (défaut 20) via ledger `signup_bonus`.
 
@@ -215,7 +224,7 @@ Hors owner → `403`. PDF/XML stockés sous `storage/app/private/invoices/{user_
 
 ### Audit & usage IA (serveur)
 
-Écritures `audit_logs` : `auth.login`, `document.upload`, `document.delete`, `chat.query`, `credits.purchase_simulated`, `admin.user.disable`, `admin.user.delete`.  
+Écritures `audit_logs` : `auth.login`, `document.upload`, `document.delete`, `chat.query`, `credits.purchase_simulated`, `credits.purchase_stripe`, `admin.user.disable`, `admin.user.delete`.  
 Écritures `ai_usage` : `ingest` (job document), `generate` (chat).
 
 ---

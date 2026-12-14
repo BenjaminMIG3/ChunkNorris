@@ -73,4 +73,46 @@ final class ChatRagTest extends TestCase
         Sanctum::actingAs($other);
         $this->getJson('/api/conversations/'.$conversation->id.'/messages')->assertForbidden();
     }
+
+    public function test_question_refused_when_credits_insufficient(): void
+    {
+        $user = User::factory()->create(['credit_balance' => 0]);
+        $conversation = Conversation::query()->create(['user_id' => $user->id, 'title' => 'Q']);
+
+        Sanctum::actingAs($user);
+        $this->postJson('/api/conversations/'.$conversation->id.'/messages', [
+            'content' => 'une question',
+        ])->assertStatus(402)
+            ->assertJsonPath('message', 'Crédits insuffisants.');
+
+        $this->assertSame(0, $user->fresh()->credit_balance);
+    }
+
+    public function test_question_debits_one_credit(): void
+    {
+        $user = User::factory()->create(['credit_balance' => 3]);
+        $doc = Document::factory()->for($user)->ready()->create(['title' => 'Doc']);
+        Chunk::query()->create([
+            'document_id' => $doc->id,
+            'user_id' => $user->id,
+            'chunk_index' => 0,
+            'content' => 'Texte utile pour la question.',
+            'embedding' => '[0,0,0]',
+        ]);
+
+        Sanctum::actingAs($user);
+        $conversationId = Conversation::query()->create(['user_id' => $user->id, 'title' => 'Q'])->id;
+
+        $this->postJson('/api/conversations/'.$conversationId.'/messages', [
+            'content' => 'question',
+        ])->assertCreated();
+
+        $this->assertSame(2, $user->fresh()->credit_balance);
+        $this->assertDatabaseHas('credit_ledger', [
+            'user_id' => $user->id,
+            'delta' => -1,
+            'reason' => 'chat_query',
+            'balance_after' => 2,
+        ]);
+    }
 }

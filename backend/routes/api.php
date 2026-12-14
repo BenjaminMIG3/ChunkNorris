@@ -14,12 +14,15 @@ use App\Http\Controllers\Api\ConversationController;
 use App\Http\Controllers\Api\CreditController;
 use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\InvoiceController;
+use App\Http\Controllers\Api\StripeWebhookController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', function () {
     return response()->json(['status' => 'ok']);
 });
+
+Route::post('/webhooks/stripe', StripeWebhookController::class);
 
 Route::middleware('throttle:auth')->group(function (): void {
     Route::post('/register', RegisterController::class);
@@ -55,6 +58,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
     Route::get('/credits', [CreditController::class, 'show']);
     Route::get('/credits/products', [CreditController::class, 'products']);
+    Route::post('/credits/checkout', [CreditController::class, 'checkout']);
     Route::post('/credits/purchase-simulated', [CreditController::class, 'purchaseSimulated']);
 
     Route::get('/invoices', [InvoiceController::class, 'index']);

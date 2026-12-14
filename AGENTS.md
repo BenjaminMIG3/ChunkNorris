@@ -49,6 +49,8 @@ cp .env.example .env          # puis éditer (DB_PASSWORD, LLM_*, EMBED_*)
 # Backend
 cd backend && php artisan serve          # :8000
 cd backend && php artisan test
+cd backend && php artisan test --coverage --min=80   # pcov ou xdebug requis
+./scripts/test_backend_coverage.sh                  # fallback nix php84+pcov
 cd backend && vendor/bin/pint --dirty
 
 # Frontend
@@ -91,4 +93,5 @@ Compléments locaux (générés / outillage) :
 - [ ] `docs/api-contract.md` à jour si surface HTTP / JSON touchée
 - [ ] ACL propriétaire préservée sur documents / chunks / chat
 - [ ] Pas de secret introduit ; `.env.example` mis à jour si nouvelle variable
+- [ ] Coverage backend lignes ≥ 80 % (`./scripts/test_backend_coverage.sh`) si code `backend/` touché
 - [ ] Décision contraire à une ADR ? → documenter ou demander, ne pas contourner

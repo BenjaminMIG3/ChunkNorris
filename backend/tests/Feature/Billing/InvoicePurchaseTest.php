@@ -22,7 +22,8 @@ final class InvoicePurchaseTest extends TestCase
         $user = User::factory()->create(['credit_balance' => 0]);
         Sanctum::actingAs($user);
 
-        $productId = $this->getJson('/api/credits/products')->json('data.0.id');
+        $productId = collect($this->getJson('/api/credits/products')->json('data'))
+            ->firstWhere('code', 'PACK_50')['id'];
 
         $purchase = $this->postJson('/api/credits/purchase-simulated', [
             'product_id' => $productId,
@@ -47,7 +48,8 @@ final class InvoicePurchaseTest extends TestCase
         $user = User::factory()->create(['credit_balance' => 0]);
 
         Sanctum::actingAs($user);
-        $productId = $this->getJson('/api/credits/products')->json('data.0.id');
+        $productId = collect($this->getJson('/api/credits/products')->json('data'))
+            ->firstWhere('code', 'PACK_50')['id'];
         $this->postJson('/api/credits/purchase-simulated', ['product_id' => $productId])->assertCreated();
 
         Sanctum::actingAs($admin);

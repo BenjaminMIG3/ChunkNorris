@@ -50,4 +50,12 @@ return [
         ],
     ],
 
+    'stripe' => [
+        'secret' => env('STRIPE_SECRET_KEY'),
+        'publishable' => env('STRIPE_PUBLISHABLE_KEY'),
+        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+        'success_path' => env('STRIPE_SUCCESS_PATH', '/credits?checkout=success'),
+        'cancel_path' => env('STRIPE_CANCEL_PATH', '/credits?checkout=cancel'),
+    ],
+
 ];
