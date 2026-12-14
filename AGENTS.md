@@ -28,7 +28,7 @@ Changements **transverses** (auth, ACL, contrat API, `.env.example`) : accord de
 | Vecteurs | MariaDB VECTOR (préféré) |
 | LLM / Embed | **fournisseurs séparés** (`LLM_*` ≠ `EMBED_*` dans `.env`) |
 
-Secrets : `.env` (gitignore). Modèle : [`.env.example`](.env.example).
+Secrets : un seul `.env` à la racine (gitignore). Modèle : [`.env.example`](.env.example). Laravel et Vite le lisent directement (pas de `backend/.env` / `frontend/.env`).
 
 ## Règles non négociables
 

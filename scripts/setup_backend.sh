@@ -421,8 +421,8 @@ if [[ ! -f "$BACKEND_DIR/composer.json" ]]; then
     shopt -s dotglob nullglob
     for item in "$local_tmp/app"/*; do
         base="$(basename "$item")"
-        # Ne pas écraser un .env déjà présent
-        if [[ "$base" == ".env" && -f "$BACKEND_DIR/.env" ]]; then
+        # .env unique à la racine du dépôt — ne pas importer celui du scaffold
+        if [[ "$base" == ".env" || "$base" == ".env.example" ]]; then
             continue
         fi
         rm -rf "$BACKEND_DIR/$base"
@@ -434,6 +434,7 @@ if [[ ! -f "$BACKEND_DIR/composer.json" ]]; then
     IS_NEW_BACKEND=true
 
     rm -f "$BACKEND_DIR/package.json" "$BACKEND_DIR/vite.config.js" "$BACKEND_DIR/database/database.sqlite"
+    rm -f "$BACKEND_DIR/.env" "$BACKEND_DIR/.env.example"
     rm -rf "$BACKEND_DIR/resources/css" "$BACKEND_DIR/resources/js" "$BACKEND_DIR/node_modules"
     ok "Projet Laravel créé (API uniquement)."
 else
@@ -448,69 +449,62 @@ else
     )
 fi
 
-ENV_FILE="$BACKEND_DIR/.env"
-if [[ ! -f "$ENV_FILE" && -f "$BACKEND_DIR/.env.example" ]]; then
-    cp "$BACKEND_DIR/.env.example" "$ENV_FILE"
-fi
+# .env unique à la racine (Laravel via useEnvironmentPath)
+log "Configuration Laravel depuis $ROOT_ENV ..."
+upsert_env "$ROOT_ENV" "APP_NAME" "DocuMind"
+upsert_env "$ROOT_ENV" "APP_URL" "$APP_URL"
+upsert_env "$ROOT_ENV" "DB_CONNECTION" "${DB_CONNECTION:-mariadb}"
+upsert_env "$ROOT_ENV" "DB_HOST" "$DB_HOST"
+upsert_env "$ROOT_ENV" "DB_PORT" "$DB_PORT"
+upsert_env "$ROOT_ENV" "DB_DATABASE" "$DB_NAME"
+upsert_env "$ROOT_ENV" "DB_USERNAME" "$DB_USER"
+upsert_env "$ROOT_ENV" "DB_PASSWORD" "$DB_PASS"
+upsert_env "$ROOT_ENV" "FRONTEND_URL" "$FRONTEND_URL"
+upsert_env "$ROOT_ENV" "SANCTUM_STATEFUL_DOMAINS" "$SANCTUM_STATEFUL_DOMAINS"
 
-if [[ -f "$ENV_FILE" ]]; then
-    log "Synchronisation $ROOT_ENV → $ENV_FILE ..."
-    upsert_env "$ENV_FILE" "APP_NAME" "DocuMind"
-    upsert_env "$ENV_FILE" "APP_URL" "$APP_URL"
-    upsert_env "$ENV_FILE" "DB_CONNECTION" "${DB_CONNECTION:-mariadb}"
-    upsert_env "$ENV_FILE" "DB_HOST" "$DB_HOST"
-    upsert_env "$ENV_FILE" "DB_PORT" "$DB_PORT"
-    upsert_env "$ENV_FILE" "DB_DATABASE" "$DB_NAME"
-    upsert_env "$ENV_FILE" "DB_USERNAME" "$DB_USER"
-    upsert_env "$ENV_FILE" "DB_PASSWORD" "$DB_PASS"
-    upsert_env "$ENV_FILE" "FRONTEND_URL" "$FRONTEND_URL"
-    upsert_env "$ENV_FILE" "SANCTUM_STATEFUL_DOMAINS" "$SANCTUM_STATEFUL_DOMAINS"
+for key in \
+    LLM_PROVIDER LLM_API_URL LLM_API_KEY LLM_MODEL \
+    EMBED_PROVIDER EMBED_API_URL EMBED_API_KEY EMBED_MODEL EMBED_DIM \
+    RAG_TOP_K
+do
+    upsert_env "$ROOT_ENV" "$key" "${!key-}"
+done
 
-    # Clés IA / RAG (source de vérité = .env racine)
-    for key in \
-        LLM_PROVIDER LLM_API_URL LLM_API_KEY LLM_MODEL \
-        EMBED_PROVIDER EMBED_API_URL EMBED_API_KEY EMBED_MODEL EMBED_DIM \
-        RAG_TOP_K
-    do
-        upsert_env "$ENV_FILE" "$key" "${!key-}"
-    done
-
-    (
-        cd "$BACKEND_DIR"
-        if ! grep -qE '^APP_KEY=.+' "$ENV_FILE"; then
-            php artisan key:generate --force
+(
+    cd "$BACKEND_DIR"
+    if ! grep -qE '^APP_KEY=.+' "$ROOT_ENV"; then
+        php artisan key:generate --force
+    fi
+    if [[ "$IS_NEW_BACKEND" == true ]]; then
+        if [[ "$PROD_MODE" == false ]]; then
+            php artisan migrate:fresh --force
         fi
-        if [[ "$IS_NEW_BACKEND" == true ]]; then
-            if [[ "$PROD_MODE" == false ]]; then
-                php artisan migrate:fresh --force
-            fi
-            php artisan install:api --no-interaction
-            composer require dedoc/scramble --no-interaction
-            php artisan vendor:publish --provider="Dedoc\Scramble\ScrambleServiceProvider" --tag="scramble-config" --no-interaction || true
-            php artisan config:publish cors --no-interaction || true
-            if [[ -f config/cors.php ]]; then
-                sed -i "s/'allowed_origins' => \['\*'\]/'allowed_origins' => [env('FRONTEND_URL', 'http:\/\/localhost:5173')]/g" config/cors.php
-                sed -i "s/'supports_credentials' => false/'supports_credentials' => true/g" config/cors.php
-            fi
-            if [[ -f routes/api.php ]] && ! grep -q "'/health'" routes/api.php; then
-                cat <<'ROUTE' >> routes/api.php
+        php artisan install:api --no-interaction
+        composer require dedoc/scramble --no-interaction
+        php artisan vendor:publish --provider="Dedoc\Scramble\ScrambleServiceProvider" --tag="scramble-config" --no-interaction || true
+        php artisan config:publish cors --no-interaction || true
+        if [[ -f config/cors.php ]]; then
+            sed -i "s/'allowed_origins' => \['\*'\]/'allowed_origins' => [env('FRONTEND_URL', 'http:\/\/localhost:5173')]/g" config/cors.php
+            sed -i "s/'supports_credentials' => false/'supports_credentials' => true/g" config/cors.php
+        fi
+        if [[ -f routes/api.php ]] && ! grep -q "'/health'" routes/api.php; then
+            cat <<'ROUTE' >> routes/api.php
 
 Route::get('/health', function () {
     return response()->json(['status' => 'ok']);
 });
 ROUTE
-            fi
         fi
-        if [[ "$PROD_MODE" == true ]]; then
-            upsert_env "$ENV_FILE" "APP_ENV" "production"
-            upsert_env "$ENV_FILE" "APP_DEBUG" "false"
-            php artisan config:cache
-            php artisan route:cache
-        fi
-        php artisan migrate --force
-    )
-    ok "Laravel configuré (sync .env) et migrations exécutées."
-fi
+    fi
+    if [[ "$PROD_MODE" == true ]]; then
+        upsert_env "$ROOT_ENV" "APP_ENV" "production"
+        upsert_env "$ROOT_ENV" "APP_DEBUG" "false"
+        php artisan config:cache
+        php artisan route:cache
+    fi
+    php artisan migrate --force
+)
+ok "Laravel configuré (.env racine) et migrations exécutées."
 
 # ------------------------------------------------------------------------------
 # 4. Permissions backend

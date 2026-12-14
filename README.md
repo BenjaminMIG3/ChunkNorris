@@ -16,11 +16,12 @@ Chaque utilisateur centralise ses documents (TXT, PDF texte, DOCX), les interrog
 
 ## Configuration
 
-Secrets et paramètres runtime dans **[`.env`](.env)** (exclu de Git) — modèle : [`.env.example`](.env.example).
+Secrets et paramètres runtime dans **un seul [`.env`](.env)** à la racine (exclu de Git) — modèle : [`.env.example`](.env.example). Laravel (`useEnvironmentPath`) et Vite (`envDir`) le lisent directement.
 
 ```bash
 cp .env.example .env   # une fois
 # puis édite .env à la main (VPS, DB_PASSWORD, clés IA, …)
+# Supprimer d'éventuels backend/.env ou frontend/.env résiduels
 ```
 
 | Variable | Rôle |
@@ -43,14 +44,14 @@ cp .env.example .env   # une fois
 | Infra imposée | **Debian 13**, **Apache 2**, PHP à jour, **MariaDB**, **HTTPS** (Let’s Encrypt) |
 | Backend | Laravel (API REST), Sanctum / Bearer token, Scramble (OpenAPI) |
 | Frontend | React (Vite), SPA responsive |
-| IA | Embeddings + LLM séparés (`.env` racine → sync `backend/.env`) |
+| IA | Embeddings + LLM séparés (`.env` unique à la racine) |
 | Fournisseurs possibles | Cohere, Scaleway, OpenRouter, OpenAI, Mistral, Ollama, LiteLLM… |
 | Dev local | Arch Linux / Debian via [`scripts/setup_backend.sh`](scripts/setup_backend.sh) |
 
 ```text
 DocuMind_WEB_2026/
-├── .env.example             # Placeholders (versionné)
-├── .env                     # Tes valeurs locales (gitignore)
+├── .env.example             # Modèle unique (versionné) — Laravel + Vite
+├── .env                     # Valeurs locales (gitignore)
 ├── backend/                 # API Laravel + MariaDB
 ├── frontend/                # SPA React (Vite)
 ├── scripts/

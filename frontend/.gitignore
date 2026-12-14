@@ -16,10 +16,9 @@ coverage
 .turbo
 .vite
 
-# Env & secrets (garder .env.example versionné)
+# Env & secrets (source de vérité = /.env à la racine du dépôt)
 .env
 .env.*
-!.env.example
 *.local
 
 # Outils

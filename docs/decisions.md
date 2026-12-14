@@ -68,3 +68,9 @@
 - **Décision** : `users.credit_balance` + mouvements immuables `credit_ledger` (pas de second compteur « free_queries »).
 - **Pourquoi** : quota gratuit = bonus d’inscription en crédits ; historique auditable.
 - **Conséquence** : toute conso / achat passe par une écriture ledger atomique avec le solde.
+
+## ADR-012 — Un seul `.env` à la racine
+
+- **Décision** : un unique `.env` / `.env.example` à la racine du dépôt ; pas de `backend/.env` ni `frontend/.env`.
+- **Pourquoi** : une source de vérité pour l’équipe ; évite la dérive entre sync scripts et fichiers enfants.
+- **Conséquence** : Laravel `useEnvironmentPath` (repo root) ; Vite `envDir` racine ; scripts setup n’écrivent que `/.env`.

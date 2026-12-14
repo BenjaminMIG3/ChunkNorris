@@ -1,8 +1,7 @@
-# Secrets / env (partout) — garder *.env.example versionnés
+# Secrets / env — un seul modèle versionné à la racine
 .env
 .env.*
 !.env.example
-!**/.env.example
 .env.backup
 .env.production
 *.pem

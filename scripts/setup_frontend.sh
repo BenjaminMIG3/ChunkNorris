@@ -27,8 +27,6 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 FRONTEND_DIR="$PROJECT_DIR/frontend"
 ROOT_ENV="$PROJECT_DIR/.env"
 ROOT_ENV_EXAMPLE="$PROJECT_DIR/.env.example"
-FRONTEND_ENV="$FRONTEND_DIR/.env"
-FRONTEND_ENV_EXAMPLE="$FRONTEND_DIR/.env.example"
 
 log()  { printf "\n\033[1;34m[INFO]\033[0m %s\n" "$1"; }
 ok()   { printf "\033[1;32m[OK]\033[0m %s\n" "$1"; }
@@ -170,12 +168,12 @@ scaffold_vite() {
     )
     [[ -f "$app_dir/package.json" ]] || err "Scaffold Vite échoué (pas de package.json dans $app_dir)."
 
-    # Ne pas écraser un .env local éventuel
+    # .env unique à la racine — ne pas importer un .env scaffold
     shopt -s dotglob nullglob
     for item in "$app_dir"/*; do
         local base
         base="$(basename "$item")"
-        if [[ "$base" == ".env" && -f "$FRONTEND_ENV" ]]; then
+        if [[ "$base" == ".env" || "$base" == ".env.example" ]]; then
             continue
         fi
         rm -rf "$FRONTEND_DIR/$base"
@@ -183,7 +181,7 @@ scaffold_vite() {
     done
     shopt -u dotglob nullglob
     rm -rf "$tmp"
-    rm -f "$FRONTEND_DIR/.gitkeep"
+    rm -f "$FRONTEND_DIR/.gitkeep" "$FRONTEND_DIR/.env" "$FRONTEND_DIR/.env.example"
     [[ -f "$FRONTEND_DIR/package.json" ]] || err "Copie du scaffold vers frontend/ échouée."
     ok "Scaffold Vite React-TS prêt."
 }
@@ -195,32 +193,13 @@ else
 fi
 
 # ------------------------------------------------------------------------------
-# 3. .env frontend (placeholders + sync depuis .env racine)
+# 3. .env racine (Vite lit via envDir dans vite.config.ts)
 # ------------------------------------------------------------------------------
-if [[ ! -f "$FRONTEND_ENV_EXAMPLE" ]]; then
-    cat > "$FRONTEND_ENV_EXAMPLE" <<'EOF'
-# DocuMind frontend — copier vers .env et ajuster
-# cp .env.example .env
-
-VITE_API_URL=http://localhost:8000
-VITE_APP_NAME=DocuMind
-EOF
-    ok "Créé $FRONTEND_ENV_EXAMPLE"
-fi
-
-if [[ ! -f "$FRONTEND_ENV" ]]; then
-    cp "$FRONTEND_ENV_EXAMPLE" "$FRONTEND_ENV"
-    warn "Création de frontend/.env depuis .env.example"
-fi
-
-upsert_env "$FRONTEND_ENV" "VITE_API_URL" "$VITE_API_URL"
-upsert_env "$FRONTEND_ENV" "VITE_APP_NAME" "${VITE_APP_NAME:-DocuMind}"
-# Aligne aussi le .env racine pour doc / cohérence
-if [[ -f "$ROOT_ENV" ]]; then
-    upsert_env "$ROOT_ENV" "VITE_API_URL" "$VITE_API_URL"
-    upsert_env "$ROOT_ENV" "FRONTEND_URL" "$FRONTEND_URL"
-fi
-ok "frontend/.env synchronisé (VITE_API_URL=$VITE_API_URL)"
+[[ -f "$ROOT_ENV" ]] || err "Fichier manquant : $ROOT_ENV (cp .env.example .env)"
+upsert_env "$ROOT_ENV" "VITE_API_URL" "$VITE_API_URL"
+upsert_env "$ROOT_ENV" "VITE_APP_NAME" "${VITE_APP_NAME:-DocuMind}"
+upsert_env "$ROOT_ENV" "FRONTEND_URL" "$FRONTEND_URL"
+ok ".env racine à jour (VITE_API_URL=$VITE_API_URL)"
 
 # ------------------------------------------------------------------------------
 # 4. Dépendances npm + dev tools (OxLint + Prettier)
@@ -310,7 +289,7 @@ echo
 echo "Stack : React + Vite + TypeScript"
 echo "Dev tools : OxLint + Prettier (ESLint non inclus — ajouter seulement si besoin)"
 echo "Dossier : $FRONTEND_DIR"
-echo "Config  : $FRONTEND_ENV (VITE_API_URL=$VITE_API_URL)"
+echo "Config  : $ROOT_ENV (VITE_API_URL=$VITE_API_URL)"
 echo
 echo "Dev     : cd frontend && npm run dev"
 echo "          → $FRONTEND_URL"
