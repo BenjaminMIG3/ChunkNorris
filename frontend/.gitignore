@@ -1,28 +1,39 @@
-# Dépendances & build (Vite / React)
-node_modules/
-dist/
-dist-ssr/
-build/
-coverage/
-.turbo/
-.vite/
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Dépendances & build
+node_modules
+dist
+dist-ssr
+build
+coverage
+.turbo
+.vite
 
 # Env & secrets (garder .env.example versionné)
 .env
 .env.*
 !.env.example
+*.local
 
 # Outils
 .eslintcache
 *.tsbuildinfo
-*.local
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
 
-# OS / IDE
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
 .DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
 Thumbs.db
-.idea/
-.vscode/
