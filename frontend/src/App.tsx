@@ -1,122 +1,222 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { appName } from './config';
+import { useEffect, useRef, useState } from 'react';
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  useNavigate,
+  Link,
+  NavLink,
+  Outlet,
+  useLocation,
+} from 'react-router-dom';
+import { Icon, type IconName } from './components/Icon';
+import { ActionLink } from './components/UI';
+import { Dashboard } from './Dashboard';
+import { Session, useSession, useAction, useQuery } from './services/hooks';
+import { api, tokenKey, type User } from './services/api';
+import { Loading, Feedback } from './components/Controls';
+import { Auth, Profile } from './Account';
+import { Documents, DocumentEditor } from './Documents';
+import { Chat, History } from './Chat';
+import { Credits, Invoices } from './Billing';
+import { Admin } from './Admin';
+import s from './Layout.module.css';
 
-function App() {
-  const [count, setCount] = useState(0)
-
+type Page = { path: string; title: string; icon: IconName };
+const workspace: Page[] = [
+  { path: '/', title: 'Tableau de bord', icon: 'dashboard' },
+  { path: '/documents', title: 'Mes documents', icon: 'folder' },
+  { path: '/chat', title: 'Assistant IA', icon: 'spark' },
+  { path: '/history', title: 'Historique', icon: 'history' },
+];
+const account: Page[] = [
+  { path: '/credits', title: 'Crédits', icon: 'coins' },
+  { path: '/billing', title: 'Factures', icon: 'invoice' },
+  { path: '/settings/profile', title: 'Mon profil', icon: 'user' },
+];
+const adminPage: Page = { path: '/admin', title: 'Administration', icon: 'dashboard' };
+const pages = [...workspace, ...account, adminPage];
+function Sidebar({ close }: { close?: () => void }) {
+  const { user } = useSession();
+  const navigate = useNavigate();
+  const action = useAction();
+  return (
+    <div className={s.sidebar}>
+      <div className={s.brand}>
+        <Link to="/" onClick={close}>
+          <img width="35" height="35" src="/favicon.svg" alt="" />
+          {appName}
+        </Link>
+        {close && (
+          <button aria-label="Fermer le menu" onClick={close}>
+            <Icon name="close" />
+          </button>
+        )}
+      </div>
+      <nav aria-label="Navigation principale">
+        {[workspace, user.role === 'admin' ? [...account, adminPage] : account].map((group, i) => (
+          <div key={i}>
+            <p>{i ? 'Compte' : 'Espace de travail'}</p>
+            {group.map(({ title, path, icon }) => (
+              <NavLink key={path} to={path} onClick={close}>
+                <Icon name={icon} />
+                {title}
+              </NavLink>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className={s.logout}>
+        <button
+          className="btn"
+          disabled={action.busy}
+          onClick={() =>
+            action.run(async () => {
+              let message = '';
+              try {
+                await api('/logout', 'POST');
+              } catch {
+                message = 'Session fermée localement. Révocation du jeton non confirmée.';
+              }
+              sessionStorage.removeItem(tokenKey);
+              navigate('/login', { replace: true, state: { message } });
+            })
+          }
+        >
+          Déconnexion
+        </button>
+        <Feedback {...action} />
+      </div>
+    </div>
+  );
+}
+function Layout() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const main = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  const {
+    user: { name },
+  } = useSession();
+  const title =
+    pages.find((page) => (page.path === '/' ? pathname === '/' : pathname.startsWith(page.path)))
+      ?.title ?? appName;
+  useEffect(() => {
+    document.title = title === appName ? appName : title + ' · ' + appName;
+    main.current?.focus();
+  }, [pathname, title]);
   return (
     <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
+      <a className={s.skip} href="#content">
+        Aller au contenu
+      </a>
+      <aside className={s.desktop}>
+        <Sidebar />
+      </aside>
+      <dialog
+        aria-label="Menu"
+        ref={dialog}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) dialog.current?.close();
+        }}
+      >
+        <Sidebar close={() => dialog.current?.close()} />
+      </dialog>
+      <div className={s.body}>
+        <header className={s.top}>
+          <button
+            onClick={() => dialog.current?.showModal()}
+            aria-label="Ouvrir le menu"
+            aria-haspopup="dialog"
+          >
+            <Icon name="menu" />
+          </button>
+          <span className={s.crumb}>
+            Mon espace <Icon name="right" size={15} />
+          </span>
+          {title}
+          <Link className={s.profile} to="/settings/profile" aria-label={'Profil de ' + name}>
+            <b>
+              {name
+                .trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((word) => word[0])
+                .join('')}
+            </b>
+            <span>{name}</span>
+          </Link>
+        </header>
+        <main id="content" tabIndex={-1} ref={main}>
+          <Outlet key={pathname} />
+        </main>
+      </div>
     </>
-  )
+  );
 }
 
-export default App
+function Workspace() {
+  const navigate = useNavigate();
+  const token = sessionStorage.getItem(tokenKey);
+  const query = useQuery<User>(token ? '/user' : null);
+  const [updated, setUser] = useState<User>();
+  const user = updated ?? query.data;
+  useEffect(() => {
+    function expire() {
+      navigate('/login', {
+        replace: true,
+        state: { message: 'Session expirée. Reconnectez-vous.' },
+      });
+    }
+    window.addEventListener('session-expired', expire);
+    return () => window.removeEventListener('session-expired', expire);
+  }, [navigate]);
+  if (!token) return <Navigate to="/login" replace />;
+  if (!user)
+    return (
+      <div className="auth">
+        <Loading {...query} />
+      </div>
+    );
+  return (
+    <Session.Provider value={{ user, setUser }}>
+      <Layout />
+    </Session.Provider>
+  );
+}
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        {['login', 'register', 'forgot-password', 'reset-password'].map((path) => (
+          <Route key={path} path={path} element={<Auth key={path} />} />
+        ))}
+        <Route element={<Workspace />}>
+          <Route index element={<Dashboard />} />
+          <Route path="documents" element={<Documents />} />
+          <Route path="documents/new" element={<DocumentEditor />} />
+          <Route path="documents/:id" element={<DocumentEditor />} />
+          <Route path="history" element={<History />} />
+          <Route path="chat/:id?" element={<Chat />} />
+          <Route path="credits" element={<Credits />} />
+          <Route path="billing" element={<Invoices />} />
+          <Route path="settings/profile" element={<Profile />} />
+          <Route path="settings/security" element={<Profile />} />
+          <Route path="admin" element={<Admin />} />
+          <Route
+            path="*"
+            element={
+              <section className={s.placeholder}>
+                <h1>Page introuvable</h1>
+                <ActionLink to="/" icon="dashboard">
+                  Retour au tableau de bord
+                </ActionLink>
+              </section>
+            }
+          />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  );
+}
