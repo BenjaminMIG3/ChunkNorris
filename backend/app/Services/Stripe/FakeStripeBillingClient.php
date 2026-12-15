@@ -32,6 +32,9 @@ final class FakeStripeBillingClient implements StripeBillingClient
 
     public bool $expireThrows = false;
 
+    /** @var array<string, array{id: string, payment_status: string, payment_intent: ?string}> */
+    public array $sessions = [];
+
     public function isConfigured(): bool
     {
         return $this->configured;
@@ -78,6 +81,19 @@ final class FakeStripeBillingClient implements StripeBillingClient
         return array_shift($this->webhookQueue);
     }
 
+    public function retrieveCheckoutSession(string $sessionId): array
+    {
+        if (isset($this->sessions[$sessionId])) {
+            return $this->sessions[$sessionId];
+        }
+
+        return [
+            'id' => $sessionId,
+            'payment_status' => 'unpaid',
+            'payment_intent' => null,
+        ];
+    }
+
     public function expireCheckoutSession(string $sessionId): void
     {
         if ($this->expireThrows) {
@@ -85,6 +101,15 @@ final class FakeStripeBillingClient implements StripeBillingClient
         }
 
         $this->expiredSessions[] = $sessionId;
+    }
+
+    public function markSessionPaid(string $sessionId, string $paymentIntent = 'pi_test_confirm'): void
+    {
+        $this->sessions[$sessionId] = [
+            'id' => $sessionId,
+            'payment_status' => 'paid',
+            'payment_intent' => $paymentIntent,
+        ];
     }
 
     /**

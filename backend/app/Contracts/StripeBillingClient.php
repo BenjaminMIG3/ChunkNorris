@@ -35,5 +35,10 @@ interface StripeBillingClient
      */
     public function constructWebhookEvent(string $payload, string $signatureHeader): object;
 
+    /**
+     * @return array{id: string, payment_status: string, payment_intent: ?string}
+     */
+    public function retrieveCheckoutSession(string $sessionId): array;
+
     public function expireCheckoutSession(string $sessionId): void;
 }

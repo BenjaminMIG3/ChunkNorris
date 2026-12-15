@@ -116,6 +116,18 @@ final class StripeSdkBillingClient implements StripeBillingClient
         }
     }
 
+    public function retrieveCheckoutSession(string $sessionId): array
+    {
+        $session = $this->client()->checkout->sessions->retrieve($sessionId);
+        $intent = $session->payment_intent ?? null;
+
+        return [
+            'id' => (string) $session->id,
+            'payment_status' => (string) ($session->payment_status ?? ''),
+            'payment_intent' => is_string($intent) ? $intent : null,
+        ];
+    }
+
     public function expireCheckoutSession(string $sessionId): void
     {
         $this->client()->checkout->sessions->expire($sessionId);

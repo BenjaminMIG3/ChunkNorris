@@ -128,6 +128,43 @@ final class StripeCheckoutTest extends TestCase
         ])->assertStatus(400);
     }
 
+    public function test_confirm_fulfills_paid_session_without_webhook(): void
+    {
+        Storage::fake('local');
+        $this->seed(ProductCatalogSeeder::class);
+        $user = User::factory()->create(['credit_balance' => 0]);
+        Sanctum::actingAs($user);
+
+        $productId = collect($this->getJson('/api/credits/products')->json('data'))
+            ->firstWhere('code', 'PACK_50')['id'];
+        $checkout = $this->postJson('/api/credits/checkout', ['product_id' => $productId])->assertCreated();
+        $paymentId = (int) $checkout->json('payment_id');
+        $sessionId = (string) $checkout->json('session_id');
+
+        $this->stripe->markSessionPaid($sessionId, 'pi_confirm_1');
+
+        $this->postJson('/api/credits/payments/'.$paymentId.'/confirm')
+            ->assertOk()
+            ->assertJsonPath('status', 'captured')
+            ->assertJsonPath('credit_balance', 50)
+            ->assertJsonStructure(['invoice' => ['id', 'number']]);
+
+        $this->assertSame(50, $user->fresh()->credit_balance);
+        $this->assertDatabaseHas('payments', [
+            'id' => $paymentId,
+            'status' => 'captured',
+            'provider_payment_id' => 'pi_confirm_1',
+        ]);
+        $this->assertSame(1, Invoice::query()->where('payment_id', $paymentId)->count());
+
+        // Idempotent
+        $this->postJson('/api/credits/payments/'.$paymentId.'/confirm')
+            ->assertOk()
+            ->assertJsonPath('status', 'captured')
+            ->assertJsonPath('credit_balance', 50);
+        $this->assertSame(50, $user->fresh()->credit_balance);
+    }
+
     public function test_webhook_completed_unpaid_does_not_credit(): void
     {
         $this->seed(ProductCatalogSeeder::class);

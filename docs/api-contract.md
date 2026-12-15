@@ -193,11 +193,13 @@ Débite 1 crédit. Solde insuffisant → `402`. IA indispo → `503` (message UX
 | `GET` | `/api/credits/products` | catalogue actif (unité + packs) : `type`=`credits_unit`\|`credits_pack`, HT/TVA/TTC, `price_per_credit_ht_cents` |
 | `POST` | `/api/credits/checkout` | `{ product_id }` → session Stripe Checkout (`pending`) ; solde **après** webhook `captured` |
 | `POST` | `/api/credits/payments/{payment}/cancel` | annule un paiement `pending` (expire session Stripe) → `failed` / `user_cancelled` |
+| `POST` | `/api/credits/payments/{payment}/confirm` | repli UX : lit la session Stripe ; si `paid` → crédits + facture (idempotent) |
 | `POST` | `/api/credits/purchase-simulated` | `{ product_id }` → `purchase` + `payment` (captured) + `invoice` + ledger |
 
 Réponse checkout `201` : `{ checkout_url, purchase_id, payment_id, session_id }`.  
 Stripe non configuré → `503` message UX stable.  
 Cancel `200` : `{ message, payment_id, purchase_id, status }` ; hors owner → `403` ; non pending → `422`.  
+Confirm `200` : `{ status, payment_id, purchase_id, credit_balance, invoice|null }` (`status`=`pending`\|`captured`\|…) ; hors owner → `403`.  
 Réponse achat simulé `201` : `{ message, credit_balance, purchase_id, payment_id, invoice: { id, number, amount_ttc_cents } }`.
 
 ### Webhooks — public
@@ -214,10 +216,11 @@ Réponse achat simulé `201` : `{ message, credit_balance, purchase_id, payment_
 
 | Méthode | Chemin | Notes |
 |---------|--------|--------|
-| `GET` | `/api/invoices` | liste owner (`data[]`) |
+| `GET` | `/api/invoices` | liste owner (`data[]`) ; query `status`=`issued`\|`paid`\|`credited`\|`cancelled`, `q` recherche libellé/n° |
 | `GET` | `/api/invoices/{id}/pdf` | download PDF (snapshot) |
 | `GET` | `/api/invoices/{id}/xml` | download XML profil Factur-X (snapshot simplifié) |
 
+Chaque item : `number`, `status`, `status_label`, `label` (produit), `description` (libellé clair), `credits`, `payment_method_label`, `payment_provider`, montants HT/TVA/TTC, `issued_at`.  
 Hors owner → `403`. PDF/XML stockés sous `storage/app/private/invoices/{user_id}/`.
 
 ### Admin — Bearer + rôle `admin`

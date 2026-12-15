@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\Actions\Billing\CancelStripeCheckout;
+use App\Actions\Billing\ConfirmStripeCheckout;
 use App\Actions\Billing\CreateStripeCheckout;
 use App\Actions\Billing\FulfillSimulatedPurchase;
 use App\Http\Controllers\Controller;
@@ -109,6 +110,19 @@ final class CreditController extends Controller
             'purchase_id' => $result['purchase_id'],
             'status' => $result['status'],
         ]);
+    }
+
+    public function confirmCheckout(
+        Request $request,
+        Payment $payment,
+        ConfirmStripeCheckout $confirm,
+    ): JsonResponse {
+        /** @var User $user */
+        $user = $request->user();
+
+        $result = $confirm->handle($user, $payment, $request);
+
+        return response()->json($result);
     }
 
     public function purchaseSimulated(

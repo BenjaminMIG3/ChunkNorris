@@ -91,7 +91,7 @@ function CheckoutBanner({
   const copy: Record<string, { title: string; body: string }> = {
     success: {
       title: 'Paiement réussi',
-      body: 'Vos crédits seront crédités dès confirmation Stripe (quelques secondes). Consultez aussi vos factures.',
+      body: 'Confirmation en cours : crédits et facture arrivent sous quelques secondes. Consultez ensuite « Factures ».',
     },
     cancel: {
       title: 'Paiement annulé',
@@ -131,8 +131,8 @@ export function Credits() {
   const action = useAction();
   const checkout = params.get('checkout');
 
-  // Retour Stripe : vider le panier local (success inclus — sinon « Paiement en cours » revient après fermeture de la bannière)
-  if (checkout && ['success', 'cancel', 'failed'].includes(checkout) && pending) {
+  // Cancel / failed : vider le panier local. Success : on garde payment_id pour /confirm
+  if (checkout && (checkout === 'cancel' || checkout === 'failed') && pending) {
     clearCheckout();
     setPending(null);
   }
@@ -146,13 +146,44 @@ export function Credits() {
 
   useEffect(() => {
     if (checkout !== 'success') return;
+    const stored = readCheckout();
+    let cancelled = false;
     let n = 0;
-    const timer = window.setInterval(() => {
+
+    const tick = async () => {
+      if (cancelled) return;
       n += 1;
+      try {
+        if (stored?.payment_id) {
+          const result = await api<{
+            status: string;
+            credit_balance: number;
+            invoice: { number: string } | null;
+          }>('/credits/payments/' + stored.payment_id + '/confirm', 'POST');
+          if (cancelled) return;
+          if (result.status === 'captured') {
+            setUser({ ...user, credit_balance: result.credit_balance });
+            clearCheckout();
+            setPending(null);
+            balance.refresh();
+            return;
+          }
+        }
+      } catch {
+        // webhook / confirm encore en cours
+      }
       balance.refresh();
-      if (n >= 6) window.clearInterval(timer);
-    }, 2000);
-    return () => window.clearInterval(timer);
+      if (n < 8) window.setTimeout(tick, 2000);
+      else {
+        clearCheckout();
+        setPending(null);
+      }
+    };
+
+    void tick();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkout]);
 
@@ -384,45 +415,105 @@ function ProductCard({
   );
 }
 
+type InvoiceRow = Invoice & {
+  status_label?: string;
+  label?: string;
+  description?: string;
+  credits?: number;
+  payment_method_label?: string;
+};
+
 export function Invoices() {
-  const query = useQuery<{ data: Invoice[] }>('/invoices');
-  if (!query.data) return <Loading {...query} />;
+  const [status, setStatus] = useState('');
+  const [q, setQ] = useState('');
+  const [search, setSearch] = useState('');
+  const path =
+    '/invoices' +
+    (() => {
+      const p = new URLSearchParams();
+      if (status) p.set('status', status);
+      if (search) p.set('q', search);
+      const s = p.toString();
+      return s ? '?' + s : '';
+    })();
+  const query = useQuery<{ data: InvoiceRow[] }>(path);
+
   return (
     <div className="stack">
-      <h1>Achats et factures</h1>
+      <div className="bar spread">
+        <h1>Achats et factures</h1>
+        <Link className="text" to="/credits">
+          Boutique
+        </Link>
+      </div>
+
       <section className="box">
-        {!query.data.data.length && (
-          <p>
-            Aucun achat pour le moment.{' '}
-            <Link className="text" to="/credits">
-              Ouvrir la boutique
-            </Link>
-          </p>
-        )}
-        {query.data.data.map((item) => (
-          <article key={item.id} className="line">
-            <div>
-              <strong>
-                {item.number} · {money(item.amount_ttc_cents, item.currency)} TTC
-              </strong>
-              <p>
-                {date(item.issued_at)}
-                {item.status ? ' · ' + (invoiceStatus[item.status] || item.status) : ''}
-              </p>
-            </div>
-            <div className="bar">
-              {['pdf', 'xml'].map((ext) => (
-                <Download
-                  key={ext}
-                  path={'/invoices/' + item.id + '/' + ext}
-                  name={item.number + '.' + ext}
-                  label={ext.toUpperCase()}
-                />
-              ))}
-            </div>
-          </article>
-        ))}
+        <div className="bar">
+          <label>
+            Statut{' '}
+            <select value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">Tous</option>
+              <option value="issued">Émise</option>
+              <option value="paid">Payée</option>
+              <option value="credited">Avoir / remboursée</option>
+              <option value="cancelled">Annulée</option>
+            </select>
+          </label>
+          <input
+            type="search"
+            placeholder="Rechercher (n°, pack, moyen…)"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') setSearch(q.trim());
+            }}
+          />
+          <button className="btn" type="button" onClick={() => setSearch(q.trim())}>
+            Filtrer
+          </button>
+        </div>
       </section>
+
+      {!query.data ? (
+        <Loading {...query} />
+      ) : (
+        <section className="box">
+          {!query.data.data.length && (
+            <p>
+              Aucune facture pour ces filtres.{' '}
+              <Link className="text" to="/credits">
+                Ouvrir la boutique
+              </Link>
+            </p>
+          )}
+          {query.data.data.map((item) => (
+            <article key={item.id} className="line">
+              <div>
+                <strong>
+                  {item.number} · {money(item.amount_ttc_cents, item.currency)} TTC
+                </strong>
+                <p>{item.description || item.label || 'Achat de crédits'}</p>
+                <p>
+                  {date(item.issued_at)}
+                  {' · '}
+                  {item.status_label || invoiceStatus[item.status || ''] || item.status || '—'}
+                  {item.payment_method_label ? ' · ' + item.payment_method_label : ''}
+                </p>
+              </div>
+              <div className="bar">
+                {['pdf', 'xml'].map((ext) => (
+                  <Download
+                    key={ext}
+                    path={'/invoices/' + item.id + '/' + ext}
+                    name={item.number + '.' + ext}
+                    label={ext.toUpperCase()}
+                  />
+                ))}
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
     </div>
   );
 }

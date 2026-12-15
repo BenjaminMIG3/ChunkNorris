@@ -34,7 +34,13 @@ final class InvoicePurchaseTest extends TestCase
 
         $this->getJson('/api/invoices')
             ->assertOk()
-            ->assertJsonPath('data.0.id', $invoiceId);
+            ->assertJsonPath('data.0.id', $invoiceId)
+            ->assertJsonPath('data.0.status_label', 'Émise')
+            ->assertJsonStructure(['data' => [['label', 'description', 'credits', 'payment_method_label']]]);
+
+        $this->getJson('/api/invoices?status=issued')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/invoices?status=credited')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/invoices?q=Pack')->assertOk()->assertJsonCount(1, 'data');
 
         $this->get('/api/invoices/'.$invoiceId.'/pdf')->assertOk();
         $this->get('/api/invoices/'.$invoiceId.'/xml')->assertOk();
