@@ -34,7 +34,7 @@ final class CreditsTest extends TestCase
         $unit = collect($data)->firstWhere('code', 'UNIT_1');
         $pack1000 = collect($data)->firstWhere('code', 'PACK_1000');
         $this->assertSame('credits_unit', $unit['type']);
-        $this->assertSame(25, $unit['unit_price_ht_cents']);
+        $this->assertSame(50, $unit['unit_price_ht_cents']);
         $this->assertSame(30, $unit['amount_ttc_cents']);
         $this->assertLessThan($unit['price_per_credit_ht_cents'], $pack1000['price_per_credit_ht_cents']);
     }

@@ -211,7 +211,8 @@ export function Credits() {
         await startStripe(product);
         return;
       } catch (e) {
-        if (e instanceof ApiError && (e.status === 503 || e.status === 422)) {
+        // Stripe non configuré → bascule simulé ; sinon afficher l’erreur API
+        if (e instanceof ApiError && e.status === 503) {
           return buySimulated(product);
         }
         throw e;
