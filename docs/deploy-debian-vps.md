@@ -17,11 +17,12 @@ Déploiement continu : push sur la branche **`production`** → GitHub Actions S
 | Variable | Exemple prod |
 |----------|----------------|
 | `VPS_PROD_IP` | `217.216.77.39` |
-| `SERVER_NAME` | `holy-tree.duckdns.org` |
-| `APP_URL` / `FRONTEND_URL` / `VITE_API_URL` | `https://holy-tree.duckdns.org` |
+| `SERVER_NAME` | `benjamin.dusunceli.13h37.io` |
+| `APP_URL` / `FRONTEND_URL` / `VITE_API_URL` | `https://benjamin.dusunceli.13h37.io` |
 | `DB_HOST` | `db` (nom du service Compose) |
 | `DB_PASSWORD` | mot de passe fort |
 | Secret Actions `PROD_HOST` | `217.216.77.39` |
+| Nginx edge | conf [`docker/nginx/benjamin.dusunceli.13h37.io.conf`](../docker/nginx/benjamin.dusunceli.13h37.io.conf) → `127.0.0.1:8080` |
 
 ---
 
@@ -109,18 +110,18 @@ Ne jamais committer `.env`.
 
 ```bash
 cd /var/www/ChunkNorris
-# nouveau shell si tu viens d’être ajouté au groupe docker
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
-curl -fsS http://holy-tree.duckdns.org/api/health
-# → {"status":"ok"}  (ou équivalent)
+# Nginx hôte (TLS Let’s Encrypt déjà en place) → Apache Docker :8080
+sudo cp docker/nginx/benjamin.dusunceli.13h37.io.conf \
+  /etc/nginx/sites-available/benjamin.dusunceli.13h37.io
+sudo nginx -t && sudo systemctl reload nginx
 
-EMAIL=ton@email ./scripts/docker_certbot_init.sh
-
-curl -fsS https://holy-tree.duckdns.org/api/health
+curl -fsS https://benjamin.dusunceli.13h37.io/api/health
+# → {"status":"ok"}
 ```
 
-Le service `certbot` renouvelle ensuite toutes les 12 h.
+HTTPS : terminé par **nginx hôte** (certificat `/etc/letsencrypt/live/benjamin.dusunceli.13h37.io/`). Le conteneur Apache écoute en HTTP sur `8080` uniquement.
 
 ---
 

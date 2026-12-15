@@ -24,10 +24,10 @@ services:
       context: .
       dockerfile: docker/apache/Dockerfile
       args:
-        VITE_API_URL: ${VITE_API_URL:-https://holy-tree.duckdns.org}
+        VITE_API_URL: ${VITE_API_URL:-https://benjamin.dusunceli.13h37.io}
         VITE_APP_NAME: ${VITE_APP_NAME:-ChunkNorris}
     environment:
-      SERVER_NAME: ${SERVER_NAME:-holy-tree.duckdns.org}
+      SERVER_NAME: ${SERVER_NAME:-benjamin.dusunceli.13h37.io}
       PHP_FPM_HOST: app
     # 80/443 hôte souvent déjà pris (nginx multi-sites) → ports dédiés ChunkNorris
     ports:
