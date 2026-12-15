@@ -29,9 +29,10 @@ services:
     environment:
       SERVER_NAME: ${SERVER_NAME:-holy-tree.duckdns.org}
       PHP_FPM_HOST: app
+    # 80/443 hôte souvent déjà pris (nginx multi-sites) → ports dédiés ChunkNorris
     ports:
-      - "80:80"
-      - "443:443"
+      - "8080:80"
+      - "8443:443"
     volumes:
       - certbot_www:/var/www/certbot
       - certbot_certs:/etc/letsencrypt

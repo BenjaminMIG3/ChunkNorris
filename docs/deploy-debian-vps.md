@@ -9,17 +9,19 @@ Déploiement continu : push sur la branche **`production`** → GitHub Actions S
 ## 0. Prérequis
 
 - VPS Debian (13 recommandé) + accès SSH **sudo**
-- Domaine `A`/`AAAA` → IP VPS (ex. `holy-tree.duckdns.org`)
+- Domaine `A`/`AAAA` → IP VPS **`217.216.77.39`** (`holy-tree.duckdns.org`)
 - Ports **80** / **443** ouverts
 - Compte GitHub + secrets Actions (voir §5)
 - Clés IA (`LLM_*`, `EMBED_*`) et optionnellement Stripe live
 
 | Variable | Exemple prod |
 |----------|----------------|
+| `VPS_PROD_IP` | `217.216.77.39` |
 | `SERVER_NAME` | `holy-tree.duckdns.org` |
 | `APP_URL` / `FRONTEND_URL` / `VITE_API_URL` | `https://holy-tree.duckdns.org` |
 | `DB_HOST` | `db` (nom du service Compose) |
 | `DB_PASSWORD` | mot de passe fort |
+| Secret Actions `PROD_HOST` | `217.216.77.39` |
 
 ---
 
