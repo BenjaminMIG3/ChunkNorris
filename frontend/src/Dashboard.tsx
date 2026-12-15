@@ -91,7 +91,7 @@ export function Dashboard() {
           label="Crédits disponibles"
           value={user.credit_balance}
           icon="coins"
-          detail="Solde actuel"
+          detail="Acheter des crédits"
           to="/credits"
         />
       </div>

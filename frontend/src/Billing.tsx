@@ -88,21 +88,18 @@ function CheckoutBanner({
   outcome: string;
   onDismiss: () => void;
 }) {
-  const copy: Record<string, { title: string; body: string; tone: 'ok' | 'warn' | 'err' }> = {
+  const copy: Record<string, { title: string; body: string }> = {
     success: {
       title: 'Paiement réussi',
       body: 'Vos crédits seront crédités dès confirmation Stripe (quelques secondes). Consultez aussi vos factures.',
-      tone: 'ok',
     },
     cancel: {
       title: 'Paiement annulé',
       body: 'Aucun débit n’a été effectué. Vous pouvez reprendre un pack ci-dessous.',
-      tone: 'warn',
     },
     failed: {
       title: 'Paiement refusé',
-      body: 'La carte a été refusée ou la session a expiré. Aucun crédit n’a été ajouté. Réessayez ou choisissez un autre moyen.',
-      tone: 'err',
+      body: 'La carte a été refusée ou la session a expiré. Aucun crédit n’a été ajouté. Réessayez ou utilisez l’achat simulé.',
     },
   };
   const msg = copy[outcome] ?? copy.cancel;
@@ -130,12 +127,10 @@ export function Credits() {
   const navigate = useNavigate();
   const balance = useQuery<Balance>('/credits');
   const products = useQuery<{ data: Product[] }>('/credits/products');
-  const [selected, select] = useState<Product>();
   const [pending, setPending] = useState(readCheckout);
   const action = useAction();
   const checkout = params.get('checkout');
 
-  // Retour cancel/failed : vider le panier local pendant le render (pas d’effet)
   if (checkout && checkout !== 'success' && pending) {
     clearCheckout();
     setPending(null);
@@ -196,17 +191,32 @@ export function Credits() {
       { product_id: product.id },
     );
     setUser({ ...user, credit_balance: result.credit_balance });
-    select(undefined);
     clearCheckout();
     setPending(null);
     balance.refresh();
     return (
-      'Achat simulé · Facture ' +
+      'Achat simulé · +' +
+      product.credits +
+      ' crédits · Facture ' +
       result.invoice.number +
       ' · ' +
       money(result.invoice.amount_ttc_cents, product.currency) +
       ' TTC'
     );
+  }
+
+  function buyStripeOrSimulated(product: Product) {
+    return action.run(async () => {
+      try {
+        await startStripe(product);
+        return;
+      } catch (e) {
+        if (e instanceof ApiError && (e.status === 503 || e.status === 422)) {
+          return buySimulated(product);
+        }
+        throw e;
+      }
+    });
   }
 
   function dismissCheckout() {
@@ -220,7 +230,7 @@ export function Credits() {
   return (
     <div className="stack">
       <div className="bar spread">
-        <h1>Mes crédits</h1>
+        <h1>Boutique de crédits</h1>
         <Link className="text" to="/billing">
           Mes factures
         </Link>
@@ -232,7 +242,10 @@ export function Credits() {
 
       <div className="box welcome">
         <h2>{balance.data.credit_balance} crédits disponibles</h2>
-        <p>Une question à l’assistant consomme 1 crédit. Paiement sécurisé via Stripe Checkout.</p>
+        <p>
+          1 crédit = 1 question à l’assistant. Choisissez un pack ci-dessous : paiement Stripe, ou
+          achat simulé si Stripe n’est pas configuré.
+        </p>
       </div>
 
       {pending && checkout !== 'success' && (
@@ -257,10 +270,21 @@ export function Credits() {
         </section>
       )}
 
+      <Feedback {...action} />
+
       {!products.data ? (
         <Loading {...products} />
       ) : !products.data.data.length ? (
-        <p>Aucun pack disponible.</p>
+        <section className="box">
+          <h2>Catalogue vide</h2>
+          <p>
+            Aucun pack n’est encore publié côté serveur. Relancez le seed catalogue (
+            <code>ProductCatalogSeeder</code>) puis actualisez.
+          </p>
+          <button className="btn primary" type="button" onClick={() => products.refresh()}>
+            Actualiser le catalogue
+          </button>
+        </section>
       ) : (
         <>
           {units.length > 0 && (
@@ -268,7 +292,13 @@ export function Credits() {
               <h2>À l’unité</h2>
               <div className="cards">
                 {units.map((p) => (
-                  <ProductCard key={p.id} product={p} busy={action.busy} onPick={() => select(p)} />
+                  <ProductCard
+                    key={p.id}
+                    product={p}
+                    busy={action.busy}
+                    onStripe={() => buyStripeOrSimulated(p)}
+                    onSimulated={() => action.run(() => buySimulated(p))}
+                  />
                 ))}
               </div>
             </section>
@@ -278,61 +308,19 @@ export function Credits() {
               <h2>Packs</h2>
               <div className="cards">
                 {packs.map((p) => (
-                  <ProductCard key={p.id} product={p} busy={action.busy} onPick={() => select(p)} />
+                  <ProductCard
+                    key={p.id}
+                    product={p}
+                    busy={action.busy}
+                    onStripe={() => buyStripeOrSimulated(p)}
+                    onSimulated={() => action.run(() => buySimulated(p))}
+                  />
                 ))}
               </div>
             </section>
           )}
         </>
       )}
-
-      {selected && (
-        <section className="box">
-          <h2>Confirmer l’achat</h2>
-          <p>
-            {selected.name} · {selected.credits} crédits ·{' '}
-            {money(selected.amount_ttc_cents, selected.currency)} TTC
-          </p>
-          <p>
-            HT {money(selected.unit_price_ht_cents, selected.currency)} · TVA{' '}
-            {money(selected.vat_amount_cents, selected.currency)} ·{' '}
-            {money(selected.price_per_credit_ht_cents, selected.currency)} HT / crédit
-          </p>
-          <div className="bar">
-            <button
-              className="btn primary"
-              disabled={action.busy}
-              onClick={() =>
-                action.run(async () => {
-                  try {
-                    await startStripe(selected);
-                    return;
-                  } catch (e) {
-                    if (e instanceof ApiError && (e.status === 503 || e.status === 422)) {
-                      return buySimulated(selected);
-                    }
-                    throw e;
-                  }
-                })
-              }
-            >
-              Payer avec Stripe
-            </button>
-            <button
-              className="btn"
-              disabled={action.busy}
-              onClick={() => action.run(() => buySimulated(selected))}
-            >
-              Achat simulé (dev)
-            </button>
-            <button className="btn" disabled={action.busy} onClick={() => select(undefined)}>
-              Annuler
-            </button>
-          </div>
-        </section>
-      )}
-
-      <Feedback {...action} />
 
       <section className="box">
         <h2>Derniers mouvements</h2>
@@ -363,11 +351,13 @@ export function Credits() {
 function ProductCard({
   product,
   busy,
-  onPick,
+  onStripe,
+  onSimulated,
 }: {
   product: Product;
   busy: boolean;
-  onPick: () => void;
+  onStripe: () => void;
+  onSimulated: () => void;
 }) {
   return (
     <article className="box">
@@ -382,9 +372,14 @@ function ProductCard({
         {money(product.vat_amount_cents, product.currency)} ·{' '}
         {money(product.price_per_credit_ht_cents, product.currency)} HT / crédit
       </p>
-      <button className="btn" disabled={busy} onClick={onPick}>
-        Choisir
-      </button>
+      <div className="bar">
+        <button className="btn primary" type="button" disabled={busy} onClick={onStripe}>
+          Acheter
+        </button>
+        <button className="btn" type="button" disabled={busy} onClick={onSimulated}>
+          Achat simulé
+        </button>
+      </div>
     </article>
   );
 }
@@ -400,7 +395,7 @@ export function Invoices() {
           <p>
             Aucun achat pour le moment.{' '}
             <Link className="text" to="/credits">
-              Voir les packs
+              Ouvrir la boutique
             </Link>
           </p>
         )}

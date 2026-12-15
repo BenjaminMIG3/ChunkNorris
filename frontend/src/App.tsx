@@ -30,10 +30,10 @@ const workspace: Page[] = [
   { path: '/', title: 'Tableau de bord', icon: 'dashboard' },
   { path: '/documents', title: 'Mes documents', icon: 'folder' },
   { path: '/chat', title: 'Assistant IA', icon: 'spark' },
+  { path: '/credits', title: 'Boutique', icon: 'coins' },
   { path: '/history', title: 'Historique', icon: 'history' },
 ];
 const account: Page[] = [
-  { path: '/credits', title: 'Crédits', icon: 'coins' },
   { path: '/billing', title: 'Factures', icon: 'invoice' },
   { path: '/settings/profile', title: 'Mon profil', icon: 'user' },
 ];

@@ -172,6 +172,12 @@ else
     log "Migrations ignorées (SKIP_MIGRATE=1)"
 fi
 
+# Boutique crédits : packs/unité (updateOrCreate, sûr à relancer)
+if [[ "${SKIP_SEED_CATALOG:-0}" != "1" ]]; then
+    log "Catalogue produits (crédits)…"
+    php artisan db:seed --class=ProductCatalogSeeder --force --ansi || log "Seed catalogue échoué (non bloquant)"
+fi
+
 if [[ "$APP_ENV_VALUE" == "production" && "${SKIP_CACHE:-0}" != "1" ]]; then
     log "Caches prod…"
     php artisan config:cache --ansi
