@@ -353,26 +353,26 @@ docker compose up --build
 > Contrats : [`docs/api-contract.md`](docs/api-contract.md). OpenAPI : `/docs/api.json`.
 
 ##### Boutique & solde
-- [ ] Afficher le solde `GET /api/credits` (+ ledger) ; badge nav
-- [ ] UX chat : solde insuffisant → **HTTP 402** « Crédits insuffisants. » + CTA boutique
-- [ ] Page / modal boutique : `GET /api/credits/products`
-  - [ ] Distinguer **unité** (`credits_unit`) vs **packs** (`credits_pack`)
-  - [ ] Afficher HT, TVA, TTC, €/crédit (`price_per_credit_ht_cents`)
+- [x] Afficher le solde `GET /api/credits` (+ ledger) ; badge nav
+- [x] UX chat : solde insuffisant → **HTTP 402** « Crédits insuffisants. » + CTA boutique
+- [x] Page boutique : `GET /api/credits/products`
+  - [x] Distinguer **unité** (`credits_unit`) vs **packs** (`credits_pack`)
+  - [x] Afficher HT, TVA, TTC, €/crédit (`price_per_credit_ht_cents`)
 
 ##### Checkout Stripe
-- [ ] Achat : `POST /api/credits/checkout` `{ product_id }` → `window.location = checkout_url`
-- [ ] Stocker `payment_id` / `session_id` (sessionStorage) pour cancel / retour
-- [ ] Retour `?checkout=success|cancel` (`STRIPE_SUCCESS_PATH` / `STRIPE_CANCEL_PATH`)
-  - [ ] Success : toast + refresh solde / ledger (+ lien factures)
-  - [ ] Cancel query : message neutre (pas de crédit)
-- [ ] Abandon panier explicite : `POST /api/credits/payments/{payment_id}/cancel` → statut `failed`
-- [ ] Fallback dev sans clés Stripe : « Achat simulé » → `POST /api/credits/purchase-simulated`
+- [x] Achat : `POST /api/credits/checkout` `{ product_id }` → `window.location = checkout_url`
+- [x] Stocker `payment_id` / `session_id` (sessionStorage) pour cancel / retour
+- [x] Retour `?checkout=success|cancel|failed` (`STRIPE_SUCCESS_PATH` / `STRIPE_CANCEL_PATH`)
+  - [x] Success : bannière + refresh solde / ledger (+ lien factures)
+  - [x] Cancel query : message neutre (pas de crédit)
+- [x] Abandon panier explicite : `POST /api/credits/payments/{payment_id}/cancel` → statut `failed`
+- [x] Fallback dev sans clés Stripe : « Achat simulé » → `POST /api/credits/purchase-simulated`
 
 ##### Factures & suite UX
-- [ ] Historique : `GET /api/invoices` + download PDF/XML
-- [ ] Afficher facture `credited` après remboursement / litige (solde déjà reversé côté API)
-- [ ] Message UX si paiement refusé (retour cancel / poll solde inchangé après `payment_failed`)
-- [ ] `STRIPE_PUBLISHABLE_KEY` optionnel (Checkout redirect n’impose pas Stripe.js)
+- [x] Historique : `GET /api/invoices` + download PDF/XML
+- [x] Afficher facture `credited` après remboursement / litige (solde déjà reversé côté API)
+- [x] Message UX si paiement refusé (`?checkout=failed` / cancel)
+- [x] `STRIPE_PUBLISHABLE_KEY` optionnel (Checkout redirect n’impose pas Stripe.js)
 
 #### Qualité
 - [ ] A11y de base + responsive
@@ -432,8 +432,8 @@ docker compose up --build
 | Backend Stripe MVP | **Fait** | Checkout + webhook `completed`/`expired` ; crédits + facture au `captured` |
 | Backend Stripe suite | **Fait** | `payment_failed`, refund/dispute reverse, `POST .../payments/{id}/cancel` |
 | Backend simulé | **Fait** | `purchase-simulated` pour CI / sans clés |
-| Frontend boutique MVP | **À faire** | UI packs/unité, redirect Checkout, retour success/cancel, factures |
-| Frontend Stripe suite | **À faire** | UX échec carte, remboursement/litige, abandon panier (API cancel prête) |
+| Frontend boutique MVP | **Fait** | UI packs/unité, redirect Checkout, retour success/cancel, factures |
+| Frontend Stripe suite | **Fait** | UX échec (`failed`/`cancel`), statut facture `credited`, abandon panier |
 | Ops local | **Fait** | `docker compose up` + variables `STRIPE_*` dans [`.env.example`](.env.example) |
 
 Référence contrats : [`docs/api-contract.md`](docs/api-contract.md) (crédits / checkout / webhooks / factures).

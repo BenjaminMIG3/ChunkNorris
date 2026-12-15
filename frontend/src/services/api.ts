@@ -52,25 +52,27 @@ const failures: Record<number, string> = {
   429: 'Trop de tentatives. Patientez une minute.',
   503: 'Service temporairement indisponible.',
 };
-async function request(path: string, method: string, body?: unknown) {
+async function request(path: string, method: string, body?: unknown, signal?: AbortSignal) {
   const token = sessionStorage.getItem(tokenKey);
   const headers = new Headers({ Accept: 'application/json' });
   if (token && !['/login', '/register', '/forgot-password', '/reset-password'].includes(path))
     headers.set('Authorization', 'Bearer ' + token);
   if (body !== undefined && !(body instanceof FormData))
     headers.set('Content-Type', 'application/json');
-  const signal = AbortSignal.timeout(90000);
+  const timeout = AbortSignal.timeout(90000);
+  const combined = signal ? AbortSignal.any([timeout, signal]) : timeout;
   let res: Response;
   try {
     res = await fetch(apiBaseUrl + path, {
       method,
       headers,
-      signal,
+      signal: combined,
       credentials: 'omit',
       body: body instanceof FormData ? body : JSON.stringify(body),
     });
   } catch (error) {
-    if (signal.aborted)
+    if (signal?.aborted) throw new ApiError(499, 'Requête annulée.');
+    if (combined.aborted)
       throw new ApiError(408, 'Délai dépassé. Vérifiez le résultat avant de réessayer.');
     throw error;
   }
@@ -93,8 +95,13 @@ async function request(path: string, method: string, body?: unknown) {
     details || message || failures[res.status] || 'Opération impossible. Réessayez plus tard.',
   );
 }
-export async function api<T = void>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const res = await request(path, method, body);
+export async function api<T = void>(
+  path: string,
+  method = 'GET',
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  const res = await request(path, method, body, signal);
   if (res.status === 204) return undefined as T;
   const value = await res.json().catch(() => null);
   if (!value || typeof value !== 'object') throw new ApiError(502, 'Réponse invalide du serveur.');

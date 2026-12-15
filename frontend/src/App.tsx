@@ -22,6 +22,7 @@ import { Documents, DocumentEditor } from './Documents';
 import { Chat, History } from './Chat';
 import { Credits, Invoices } from './Billing';
 import { Admin } from './Admin';
+import { AssistantHost } from './components/Assistant/AssistantHost';
 import s from './Layout.module.css';
 
 type Page = { path: string; title: string; icon: IconName };
@@ -63,6 +64,11 @@ function Sidebar({ close }: { close?: () => void }) {
               <NavLink key={path} to={path} onClick={close}>
                 <Icon name={icon} />
                 {title}
+                {path === '/credits' && (
+                  <span className={s.badge} aria-label={user.credit_balance + ' crédits'}>
+                    {user.credit_balance}
+                  </span>
+                )}
               </NavLink>
             ))}
           </div>
@@ -182,6 +188,7 @@ function Workspace() {
   return (
     <Session.Provider value={{ user, setUser }}>
       <Layout />
+      <AssistantHost />
     </Session.Provider>
   );
 }
