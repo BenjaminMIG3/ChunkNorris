@@ -69,6 +69,46 @@ wait_for_db() {
     exit 1
 }
 
+wait_for_vendor() {
+    local i
+    log "Attente vendor/autoload.php (service app)…"
+    for i in $(seq 1 120); do
+        if [[ -f vendor/autoload.php ]]; then
+            log "vendor prêt"
+            return 0
+        fi
+        sleep 2
+    done
+    echo "[entrypoint] vendor/autoload.php absent après 240s" >&2
+    exit 1
+}
+
+ensure_vendor() {
+    if [[ -f vendor/autoload.php ]]; then
+        return 0
+    fi
+
+    # Queue / workers : ne pas lancer composer en parallèle du bind-mount
+    if [[ "${SKIP_COMPOSER:-0}" == "1" ]]; then
+        wait_for_vendor
+        return 0
+    fi
+
+    log "composer install…"
+    mkdir -p vendor
+    # Verrou fichier : un seul composer à la fois sur le volume partagé
+    (
+        flock -w 300 9 || { echo "[entrypoint] timeout flock composer" >&2; exit 1; }
+        if [[ ! -f vendor/autoload.php ]]; then
+            if [[ "$APP_ENV_VALUE" == "production" ]]; then
+                composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
+            else
+                composer install --no-interaction --prefer-dist
+            fi
+        fi
+    ) 9>"vendor/.composer.lock"
+}
+
 cd "$BACKEND_DIR"
 
 if [[ ! -f "$ROOT_ENV" ]]; then
@@ -94,20 +134,22 @@ export DB_DATABASE="${DB_DATABASE:-chunknorris}"
 export DB_USERNAME="${DB_USERNAME:-chunknorris_user}"
 export DB_PASSWORD="${DB_PASSWORD:-}"
 
-if [[ ! -d vendor ]]; then
-    log "composer install…"
-    if [[ "$APP_ENV_VALUE" == "production" ]]; then
-        composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
-    else
-        composer install --no-interaction --prefer-dist
-    fi
-fi
-
+ensure_vendor
 wait_for_db
 
-if ! grep -qE '^APP_KEY=base64:' "$ROOT_ENV" 2>/dev/null; then
-    log "Génération APP_KEY…"
-    php artisan key:generate --force --ansi
+if [[ "${SKIP_KEYGEN:-0}" != "1" ]]; then
+    if ! grep -qE '^APP_KEY=base64:' "$ROOT_ENV" 2>/dev/null; then
+        log "Génération APP_KEY…"
+        php artisan key:generate --force --ansi
+    fi
+else
+    log "Attente APP_KEY…"
+    for _ in $(seq 1 60); do
+        grep -qE '^APP_KEY=base64:' "$ROOT_ENV" 2>/dev/null && break
+        sleep 2
+    done
+    grep -qE '^APP_KEY=base64:' "$ROOT_ENV" 2>/dev/null \
+        || { echo "[entrypoint] APP_KEY toujours vide" >&2; exit 1; }
 fi
 
 log "storage dirs + link + permissions…"

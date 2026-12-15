@@ -8,6 +8,7 @@ services:
       APP_DEBUG: "true"
     volumes:
       - ./backend:/var/www/backend
+      - backend_vendor:/var/www/backend/vendor
       - ./.env:/var/www/.env
       - ./.env.example:/var/www/.env.example:ro
 
@@ -17,6 +18,7 @@ services:
       APP_DEBUG: "true"
     volumes:
       - ./backend:/var/www/backend
+      - backend_vendor:/var/www/backend/vendor
       - ./.env:/var/www/.env
 
   apache:
@@ -49,3 +51,4 @@ services:
 
 volumes:
   frontend_node_modules:
+  backend_vendor:

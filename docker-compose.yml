@@ -59,6 +59,8 @@ services:
       APP_ENV: ${APP_ENV:-local}
       SKIP_MIGRATE: "1"
       SKIP_CACHE: "1"
+      SKIP_COMPOSER: "1"
+      SKIP_KEYGEN: "1"
       DB_CONNECTION: mariadb
       DB_HOST: db
       DB_PORT: 3306

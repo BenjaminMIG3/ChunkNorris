@@ -1,5 +1,5 @@
-# ChunkNorris — PHP-FPM 8.3 (Laravel API + queue worker)
-FROM php:8.3-fpm-bookworm
+# ChunkNorris — PHP-FPM 8.4 (Laravel API + queue worker ; lock Symfony ≥ 8.4)
+FROM php:8.4-fpm-bookworm
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         git \

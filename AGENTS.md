@@ -23,7 +23,7 @@ Changements **transverses** (auth, ACL, contrat API, `.env.example`, Compose) : 
 | Couche | Choix |
 |--------|--------|
 | Runtime | **Docker Compose** (local + VPS Debian) |
-| Infra | Apache 2, PHP-FPM 8.3, MariaDB ≥ 11.7, HTTPS (Certbot) — dans les conteneurs |
+| Infra | Apache 2, PHP-FPM 8.4, MariaDB ≥ 11.7, HTTPS (Certbot) — dans les conteneurs |
 | API | Laravel (API-only), Sanctum Bearer, Scramble OpenAPI |
 | SPA | React + Vite + TypeScript |
 | Vecteurs | MariaDB VECTOR (préféré) |
