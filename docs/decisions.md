@@ -73,4 +73,10 @@
 
 - **Décision** : un unique `.env` / `.env.example` à la racine du dépôt ; pas de `backend/.env` ni `frontend/.env`.
 - **Pourquoi** : une source de vérité pour l’équipe ; évite la dérive entre sync scripts et fichiers enfants.
-- **Conséquence** : Laravel `useEnvironmentPath` (repo root) ; Vite `envDir` racine ; scripts setup n’écrivent que `/.env`.
+- **Conséquence** : Laravel `useEnvironmentPath` (repo root) ; Vite `envDir` racine ; Compose monte `/.env` dans les conteneurs.
+
+## ADR-013 — Runtime Docker Compose + deploy `production`
+
+- **Décision** : local et VPS Debian démarrent via Docker Compose (Apache, PHP-FPM, MariaDB VECTOR, queue, SPA). Les scripts host `setup_*.sh` / `dev_all.sh` sont abandonnés. La prod se déploie par push sur la branche `production` (GitHub Actions SSH).
+- **Pourquoi** : un seul chemin d’init sur Windows / Debian ; reproductibilité ; plus de dérive Apache/PHP/Supervisor hôtes.
+- **Conséquence** : `DB_HOST=db` ; docs deploy = Compose + Certbot conteneur ; secrets Actions `PROD_*` ; pas de PHP/MariaDB host requis pour faire tourner l’app.

@@ -2,11 +2,27 @@
 set -euo pipefail
 
 # Mesure coverage backend (seuil 80 %).
-# Préfère pcov/xdebug système ; sinon PHP 8.4 + pcov via nix.
+# 1) docker compose exec app (si stack Docker up)
+# 2) sinon pcov/xdebug système
+# 3) sinon nix php84+pcov
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BACKEND_DIR="$(cd "$SCRIPT_DIR/../backend" && pwd)"
+PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+BACKEND_DIR="$PROJECT_DIR/backend"
 MIN_COVERAGE="${MIN_COVERAGE:-80}"
+
+run_in_docker() {
+    docker compose -f "$PROJECT_DIR/docker-compose.yml" exec -T app \
+        php artisan test --coverage --min="$MIN_COVERAGE" "$@"
+}
+
+if command -v docker >/dev/null 2>&1; then
+    if docker compose -f "$PROJECT_DIR/docker-compose.yml" ps --status running 2>/dev/null | grep -qE '\bapp\b'; then
+        echo "[INFO] Coverage via docker compose exec app"
+        run_in_docker "$@"
+        exit 0
+    fi
+fi
 
 has_coverage_driver() {
     php -m 2>/dev/null | grep -qiE '^(pcov|xdebug)$'
@@ -35,7 +51,7 @@ if command -v nix-shell >/dev/null 2>&1; then
     exit 0
 fi
 
-echo "[ERR] Aucun driver de coverage (installe xdebug/pcov, ou nix)." >&2
-echo "  Arch : sudo pacman -S xdebug" >&2
-echo "  Puis : cd backend && php artisan test --coverage --min=$MIN_COVERAGE" >&2
+echo "[ERR] Aucun driver de coverage (Docker app up, xdebug/pcov, ou nix)." >&2
+echo "  Docker : docker compose up -d app db && ./scripts/test_backend_coverage.sh" >&2
+echo "  Arch   : sudo pacman -S xdebug" >&2
 exit 1

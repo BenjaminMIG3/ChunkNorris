@@ -1,120 +1,93 @@
-# Déploiement production — VPS Debian
+# Déploiement production — VPS Debian (Docker Compose)
 
-Guide pas à pas pour installer **ChunkNorris** sur un VPS **Debian 13** (stack imposée : Apache 2, PHP-FPM, MariaDB, HTTPS Let’s Encrypt).
+Stack **100 % conteneurisée** : Apache 2, PHP-FPM 8.3, MariaDB ≥ 11.7 (VECTOR), queue worker, SPA buildée, Certbot.
 
-Scripts utilisés :
-
-| Script | Rôle |
-|--------|------|
-| [`scripts/setup_backend.sh --prod`](../scripts/setup_backend.sh) | Apache, PHP-FPM, MariaDB, Laravel, vhost API |
-| [`scripts/setup_frontend.sh --prod`](../scripts/setup_frontend.sh) | Node/npm si besoin + `npm run build` → `frontend/dist` |
-
-Un seul [`.env`](../.env.example) à la **racine** du dépôt (jamais committer).
+Déploiement continu : push sur la branche **`production`** → GitHub Actions SSH → `docker compose … up -d --build`.
 
 ---
 
 ## 0. Prérequis
 
-- VPS Debian 13 (ou Debian récent / Ubuntu LTS compatible)
-- Accès SSH avec un utilisateur **sudo** (ne pas tout faire en `root`)
-- Domaine pointant vers l’IP du VPS (`A` / `AAAA`)
-- Ports **80** et **443** ouverts (firewall hébergeur + `ufw` si activé)
-- Compte GitHub (clone du dépôt)
-- Clés IA (`LLM_*`, `EMBED_*`) et optionnellement Stripe **live** (`sk_live_…`)
+- VPS Debian (13 recommandé) + accès SSH **sudo**
+- Domaine `A`/`AAAA` → IP VPS (ex. `holy-tree.duckdns.org`)
+- Ports **80** / **443** ouverts
+- Compte GitHub + secrets Actions (voir §5)
+- Clés IA (`LLM_*`, `EMBED_*`) et optionnellement Stripe live
 
-Valeurs à préparer (équipe EPITA) :
-
-| Variable | Exemple |
-|----------|---------|
-| `SERVER_NAME` | `chunknorris.example.com` |
-| `APP_URL` / `FRONTEND_URL` / `VITE_API_URL` | `https://chunknorris.example.com` |
-| `VPS_PROD_URL` / `VPS_PROD_IP` | URL + IP publiques |
-| `DB_PASSWORD` | mot de passe MariaDB fort |
+| Variable | Exemple prod |
+|----------|----------------|
+| `SERVER_NAME` | `holy-tree.duckdns.org` |
+| `APP_URL` / `FRONTEND_URL` / `VITE_API_URL` | `https://holy-tree.duckdns.org` |
+| `DB_HOST` | `db` (nom du service Compose) |
+| `DB_PASSWORD` | mot de passe fort |
 
 ---
 
-## 1. Première connexion & durcissement minimal
+## 1. Bootstrap une fois (SSH)
 
 ```bash
 ssh USER@VPS_IP
 sudo apt-get update && sudo apt-get upgrade -y
-sudo apt-get install -y git curl ca-certificates ufw fail2ban
-```
+sudo apt-get install -y git curl ca-certificates ufw
 
-Firewall (si tu utilises `ufw`) :
-
-```bash
 sudo ufw allow OpenSSH
 sudo ufw allow 80/tcp
 sudo ufw allow 443/tcp
 sudo ufw enable
-sudo ufw status
 ```
 
-Créer un utilisateur dédié si besoin :
+Installer Docker + cloner (script fourni) :
 
 ```bash
-sudo adduser chunknorris
-sudo usermod -aG sudo chunknorris
-# reconnecte-toi en chunknorris
+# depuis une machine qui a déjà le dépôt, ou après un clone minimal :
+export REPO_URL=https://github.com/OWNER/ChunkNorris.git
+export BRANCH=production
+export APP_DIR=/var/www/ChunkNorris
+# copier scripts/vps_bootstrap_docker.sh sur le VPS puis :
+bash scripts/vps_bootstrap_docker.sh
 ```
+
+Le script installe Docker Engine + Compose plugin, clone `production`, et s’arrête si `.env` manque.
 
 ---
 
-## 2. Cloner le dépôt
+## 2. `.env` production
 
 ```bash
-sudo mkdir -p /var/www
-sudo chown "$USER":"$USER" /var/www
-cd /var/www
-git clone https://github.com/OWNER/ChunkNorris.git
-cd ChunkNorris
-```
-
-Branche de prod (ex. `main`) :
-
-```bash
-git checkout main
-git pull --ff-only
-```
-
----
-
-## 3. Configurer `.env` (production)
-
-```bash
+cd /var/www/ChunkNorris
 cp .env.example .env
-nano .env   # ou vim
+nano .env
 ```
 
-Renseigner **au minimum** :
+Minimum :
 
 ```env
 APP_NAME=ChunkNorris
 APP_ENV=production
 APP_DEBUG=false
-APP_URL=https://TON_DOMAINE
+APP_URL=https://holy-tree.duckdns.org
+APP_KEY=   # laissé vide → généré au 1er démarrage du conteneur app
 
-SERVER_NAME=TON_DOMAINE
-FRONTEND_URL=https://TON_DOMAINE
-SANCTUM_STATEFUL_DOMAINS=TON_DOMAINE,www.TON_DOMAINE
+SERVER_NAME=holy-tree.duckdns.org
+FRONTEND_URL=https://holy-tree.duckdns.org
+SANCTUM_STATEFUL_DOMAINS=holy-tree.duckdns.org
 
-VITE_API_URL=https://TON_DOMAINE
+VITE_API_URL=https://holy-tree.duckdns.org
 VITE_APP_NAME=ChunkNorris
 
 DB_CONNECTION=mariadb
-DB_HOST=127.0.0.1
+DB_HOST=db
 DB_PORT=3306
 DB_DATABASE=chunknorris
 DB_USERNAME=chunknorris_user
 DB_PASSWORD=MOT_DE_PASSE_FORT
+DB_ROOT_PASSWORD=MOT_DE_PASSE_ROOT
 
 QUEUE_CONNECTION=database
 CACHE_STORE=database
 SESSION_DRIVER=database
 LOG_LEVEL=error
 
-# IA (obligatoire pour RAG réel)
 LLM_PROVIDER=...
 LLM_API_URL=...
 LLM_API_KEY=...
@@ -124,340 +97,93 @@ EMBED_API_URL=...
 EMBED_API_KEY=...
 EMBED_MODEL=...
 EMBED_DIM=1536
-
-# Stripe (prod) — optionnel au premier go-live
-STRIPE_SECRET_KEY=sk_live_...
-STRIPE_PUBLISHABLE_KEY=pk_live_...
-STRIPE_WEBHOOK_SECRET=whsec_...   # créé à l’étape 9
-STRIPE_SUCCESS_PATH=/credits?checkout=success
-STRIPE_CANCEL_PATH=/credits?checkout=cancel
-
-# Métadonnées projet
-GITHUB_URL=https://github.com/OWNER/ChunkNorris
-VPS_PROD_URL=https://TON_DOMAINE
-VPS_PROD_IP=IP_PUBLIQUE
 ```
 
-`APP_KEY` : laissé vide → généré par `setup_backend.sh --prod`.
+Ne jamais committer `.env`.
 
 ---
 
-## 4. Setup backend (`--prod`)
+## 3. Premier `compose up` + HTTPS
 
 ```bash
 cd /var/www/ChunkNorris
-chmod +x scripts/setup_backend.sh scripts/setup_frontend.sh
-./scripts/setup_backend.sh --prod
+# nouveau shell si tu viens d’être ajouté au groupe docker
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+
+curl -fsS http://holy-tree.duckdns.org/api/health
+# → {"status":"ok"}  (ou équivalent)
+
+EMAIL=ton@email ./scripts/docker_certbot_init.sh
+
+curl -fsS https://holy-tree.duckdns.org/api/health
 ```
 
-Ce script (Debian) :
-
-1. Installe Apache, PHP-FPM, extensions, MariaDB, Composer
-2. Crée / configure la base et l’utilisateur DB
-3. `composer install --no-dev --optimize-autoloader`
-4. Force `APP_ENV=production`, `APP_DEBUG=false`
-5. Migrations Laravel
-6. Génère le VirtualHost API → `backend/public`
-7. Active le site Apache + reload
-
-Vérifications :
-
-```bash
-curl -fsS http://TON_DOMAINE/api/health
-# → {"status":"ok"}
-
-curl -fsS -o /dev/null -w "%{http_code}\n" http://TON_DOMAINE/docs/api
-```
-
-Sécuriser MariaDB (une fois) :
-
-```bash
-sudo mariadb-secure-installation
-```
+Le service `certbot` renouvelle ensuite toutes les 12 h.
 
 ---
 
-## 5. Setup frontend (`--prod`)
+## 4. Commandes utiles
 
 ```bash
 cd /var/www/ChunkNorris
-./scripts/setup_frontend.sh --prod
+COMPOSE="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
+
+$COMPOSE ps
+$COMPOSE logs -f app apache queue
+$COMPOSE exec app php artisan migrate --force
+$COMPOSE exec app php artisan config:cache
+$COMPOSE restart queue
 ```
 
-Produit `frontend/dist/` (SPA buildée avec `VITE_API_URL` du `.env`).
-
-### Servir la SPA + l’API sur le même domaine
-
-Le vhost généré pointe uniquement sur `backend/public`. Pour la démo HTTPS unique, ajoute un vhost (ou remplace) qui :
-
-- sert `frontend/dist` en DocumentRoot ;
-- laisse `/api` et `/docs` à Laravel.
-
-Exemple à adapter (`/etc/apache2/sites-available/chunknorris-spa.conf`) :
-
-```apache
-<VirtualHost *:80>
-    ServerName TON_DOMAINE
-
-    DocumentRoot /var/www/ChunkNorris/frontend/dist
-
-    <Directory /var/www/ChunkNorris/frontend/dist>
-        Options -Indexes +FollowSymLinks
-        AllowOverride All
-        Require all granted
-        # SPA React Router
-        FallbackResource /index.html
-    </Directory>
-
-    Alias /api /var/www/ChunkNorris/backend/public/index.php
-    Alias /docs /var/www/ChunkNorris/backend/public/index.php
-
-    # Mieux : ProxyPassMatch vers le front controller Laravel
-    <Directory /var/www/ChunkNorris/backend/public>
-        Options -Indexes +FollowSymLinks
-        AllowOverride All
-        Require all granted
-    </Directory>
-
-    RewriteEngine On
-    # API + OpenAPI → Laravel public
-    RewriteRule ^/api(/.*)?$ /var/www/ChunkNorris/backend/public/index.php [L,PT]
-    RewriteRule ^/docs(/.*)?$ /var/www/ChunkNorris/backend/public/index.php [L,PT]
-
-    <FilesMatch "\.php$">
-        SetHandler "proxy:unix:/run/php/php-fpm.sock|fcgi://localhost"
-    </FilesMatch>
-
-    ErrorLog ${APACHE_LOG_DIR}/chunknorris-error.log
-    CustomLog ${APACHE_LOG_DIR}/chunknorris-access.log combined
-</VirtualHost>
-```
-
-> Ajuste le socket PHP-FPM (`ls /run/php/php*-fpm.sock`). Active `rewrite` / `proxy_fcgi` si besoin :
+Backups manuels (courts) :
 
 ```bash
-sudo a2enmod rewrite proxy_fcgi setenvif
-sudo a2ensite chunknorris-spa.conf
-sudo apache2ctl configtest
-sudo systemctl reload apache2
-```
-
-Alternative simple (2 hôtes) : `api.TON_DOMAINE` → Laravel ; `TON_DOMAINE` → `frontend/dist` (alors `VITE_API_URL=https://api.TON_DOMAINE`).
-
----
-
-## 6. HTTPS (Let’s Encrypt)
-
-DNS doit déjà résoudre vers le VPS.
-
-```bash
-sudo apt-get install -y certbot python3-certbot-apache
-sudo certbot --apache -d TON_DOMAINE
-# optionnel : -d www.TON_DOMAINE
-```
-
-Puis mets à jour `.env` si ce n’est pas déjà en `https://` :
-
-```bash
-# APP_URL, FRONTEND_URL, VITE_API_URL, VPS_PROD_URL
-cd /var/www/ChunkNorris/backend
-php artisan config:cache
-```
-
-Renouvellement : timer systemd Certbot (déjà géré après install). Test :
-
-```bash
-sudo certbot renew --dry-run
-curl -fsS https://TON_DOMAINE/api/health
+$COMPOSE exec -T db mariadb-dump -u root -p"$DB_ROOT_PASSWORD" chunknorris > backup.sql
+# volume fichiers : docker volume ls | grep app_storage
 ```
 
 ---
 
-## 7. Filesystem Laravel & permissions
+## 5. GitHub Actions (auto-deploy)
 
-```bash
-cd /var/www/ChunkNorris
-sudo chown -R "$USER":www-data backend/storage backend/bootstrap/cache
-sudo chmod -R 775 backend/storage backend/bootstrap/cache
+Workflow : [`.github/workflows/deploy-production.yml`](../.github/workflows/deploy-production.yml)
 
-# Storage documents / factures
-php backend/artisan storage:link 2>/dev/null || true
-```
+**Trigger** : push sur `production`.
 
-Vérifie que PHP-FPM tourne sous `www-data` et peut écrire dans `storage/app`.
+**Secrets** repository (Settings → Secrets and variables → Actions) :
 
----
+| Secret | Contenu |
+|--------|---------|
+| `PROD_HOST` | IP ou hostname SSH du VPS |
+| `PROD_USER` | user sudo/docker (ex. `chunknorris`) |
+| `PROD_SSH_KEY` | clé privée OpenSSH (PEM) dont la publique est dans `~/.ssh/authorized_keys` |
+| `PROD_PATH` | chemin clone (défaut doc : `/var/www/ChunkNorris`) |
 
-## 8. Queue worker (ingestion async + jobs)
+Sur le VPS, la clé deploy doit pouvoir `git pull` (deploy key ou HTTPS + credential).
 
-`QUEUE_CONNECTION=database` → un worker permanent est **obligatoire** en prod (ADR-006).
+Après chaque deploy le workflow :
 
-Créer `/etc/supervisor/conf.d/chunknorris-worker.conf` :
-
-```ini
-[program:chunknorris-worker]
-process_name=%(program_name)s_%(process_num)02d
-command=php /var/www/ChunkNorris/backend/artisan queue:work database --sleep=1 --tries=3 --max-time=3600
-autostart=true
-autorestart=true
-stopasgroup=true
-killasgroup=true
-user=www-data
-numprocs=1
-redirect_stderr=true
-stdout_logfile=/var/log/chunknorris-worker.log
-stopwaitsecs=3600
-```
-
-```bash
-sudo apt-get install -y supervisor
-sudo mkdir -p /var/log
-sudo touch /var/log/chunknorris-worker.log
-sudo chown www-data:www-data /var/log/chunknorris-worker.log
-sudo supervisorctl reread
-sudo supervisorctl update
-sudo supervisorctl status chunknorris-worker:*
-```
-
-Après chaque `git pull` / deploy :
-
-```bash
-sudo supervisorctl restart chunknorris-worker:*
-```
+1. `git fetch` + `checkout production` + `pull --ff-only`
+2. `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`
+3. `migrate --force` + caches Artisan
 
 ---
 
-## 9. Stripe (production)
+## 6. Stripe (prod)
 
-1. Dashboard Stripe → mode **Live** → API keys → `STRIPE_SECRET_KEY` / `STRIPE_PUBLISHABLE_KEY` dans `.env`
-2. **Developers → Webhooks → Add endpoint**
-   - URL : `https://TON_DOMAINE/api/webhooks/stripe`
-   - Events : `checkout.session.completed`, `checkout.session.expired`,
-     `payment_intent.payment_failed`, `charge.refunded`, `charge.dispute.created`
-3. Copier le **Signing secret** `whsec_…` → `STRIPE_WEBHOOK_SECRET`
-4. Recacher la config :
-
-```bash
-cd /var/www/ChunkNorris/backend
-php artisan config:cache
-```
-
-Catalogue crédits : déjà seedable
-
-```bash
-php artisan db:seed --class=ProductCatalogSeeder --force
-```
+1. Clés live dans `.env` (`STRIPE_*`)
+2. Webhook Dashboard → `https://TON_DOMAINE/api/webhooks/stripe`
+3. Events : `checkout.session.completed`, `checkout.session.expired`, `payment_intent.payment_failed`, `charge.refunded`, `charge.dispute.created`
+4. `docker compose … exec app php artisan config:cache`
 
 ---
 
-## 10. Seed démo (optionnel)
+## 7. Dépannage
 
-```bash
-cd /var/www/ChunkNorris/backend
-php artisan db:seed --force
-# DemoUserSeeder + ProductCatalogSeeder
-```
-
-Change immédiatement les mots de passe des comptes démo.
-
----
-
-## 11. Checklist go-live
-
-| Contrôle | Commande / action |
-|----------|-------------------|
-| Health | `curl -fsS https://TON_DOMAINE/api/health` |
-| OpenAPI | navigateur → `/docs/api` |
-| SPA | page d’accueil HTTPS, assets OK |
-| Auth | register / login Bearer |
-| Upload + ingest | document → statut `ready` (worker up) |
-| Chat | question + sources ; solde crédits décrémenté |
-| Stripe | checkout test live / sandbox selon clés |
-| Logs | `sudo tail -f /var/log/apache2/chunknorris-error.log` |
-| Worker | `sudo supervisorctl status` |
-| Debug off | `APP_DEBUG=false` dans `.env` |
-
----
-
-## 12. Mise à jour (redeploy)
-
-```bash
-cd /var/www/ChunkNorris
-git pull --ff-only
-
-cd backend
-composer install --no-dev --optimize-autoloader
-php artisan migrate --force
-php artisan config:cache
-php artisan route:cache
-php artisan view:cache 2>/dev/null || true
-
-cd ../frontend
-npm ci
-npm run build
-
-sudo supervisorctl restart chunknorris-worker:*
-sudo systemctl reload apache2
-```
-
-Si le `.env` change : `php artisan config:cache` **obligatoire**.
-
----
-
-## 13. Sauvegardes (minimum)
-
-**MariaDB** (cron quotidien) :
-
-```bash
-sudo mkdir -p /var/backups/chunknorris
-# crontab -e (user root)
-0 3 * * * mysqldump -u chunknorris_user -p'MOT_DE_PASSE' chunknorris | gzip > /var/backups/chunknorris/db-$(date +\%F).sql.gz
-```
-
-**Fichiers** : `backend/storage/app` (documents + factures PDF/XML).
-
-```bash
-0 4 * * * tar -czf /var/backups/chunknorris/storage-$(date +\%F).tar.gz -C /var/www/ChunkNorris/backend/storage app
-```
-
-Conserver ≥ 7 jours, tester une restauration une fois.
-
-Dump schéma livrable projet :
-
-```bash
-./scripts/dump_schema.sql.sh   # si présent / adapté
-```
-
----
-
-## 14. Dépannage rapide
-
-| Symptôme | Piste |
-|----------|--------|
-| 500 Laravel | `tail` log Apache + `backend/storage/logs/laravel.log` ; permissions `storage/` |
-| CORS / Sanctum | `FRONTEND_URL` + `SANCTUM_STATEFUL_DOMAINS` = domaine HTTPS exact |
-| SPA blanche | `VITE_API_URL` mauvais **au moment du build** → rebuild `--prod` |
-| Jobs bloqués | `supervisorctl status` ; table `jobs` / `failed_jobs` |
-| Webhook Stripe 400 | mauvais `STRIPE_WEBHOOK_SECRET` ; URL HTTPS publique |
-| Chat 402 | solde crédits ; seed packs / achat |
-| Chat 503 | `LLM_*` / service IA |
-
----
-
-## 15. Récap commandes « from scratch »
-
-```bash
-# Sur le VPS (user sudo)
-sudo apt-get update && sudo apt-get upgrade -y
-cd /var/www && git clone https://github.com/OWNER/ChunkNorris.git && cd ChunkNorris
-cp .env.example .env && nano .env          # voir §3
-./scripts/setup_backend.sh --prod
-./scripts/setup_frontend.sh --prod
-# Configurer Apache SPA+API (§5) puis :
-sudo certbot --apache -d TON_DOMAINE
-# Supervisor worker (§8)
-# Stripe webhook (§9)
-curl -fsS https://TON_DOMAINE/api/health
-```
-
-Références : [`README.md`](../README.md), [`docs/api-contract.md`](api-contract.md), [`docs/architecture.md`](architecture.md), [`.env.example`](../.env.example).
+| Symptoôme | Piste |
+|-----------|--------|
+| 502 / API down | `logs app` ; FPM up ? `curl` depuis apache vers health |
+| Migrate VECTOR KO | image `mariadb:11.7` + `EMBED_DIM` cohérent |
+| HTTPS KO | certificats absents → `docker_certbot_init.sh` ; DNS |
+| Jobs bloqués | `logs queue` ; table `jobs` / `failed_jobs` |
+| Actions KO | secrets SSH, user dans groupe `docker`, `PROD_PATH` |

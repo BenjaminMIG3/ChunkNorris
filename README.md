@@ -41,23 +41,24 @@ cp .env.example .env   # une fois
 
 | Couche | Choix |
 |--------|--------|
-| Infra imposée | **Debian 13**, **Apache 2**, PHP à jour, **MariaDB**, **HTTPS** (Let’s Encrypt) |
+| Infra imposée | **Debian 13**, **Apache 2**, PHP à jour, **MariaDB**, **HTTPS** (Let’s Encrypt) — via **Docker Compose** |
 | Backend | Laravel (API REST), Sanctum / Bearer token, Scramble (OpenAPI) |
 | Frontend | React (Vite), SPA responsive |
 | IA | Embeddings + LLM séparés (`.env` unique à la racine) |
 | Fournisseurs possibles | Cohere, Scaleway, OpenRouter, OpenAI, Mistral, Ollama, LiteLLM… |
-| Dev local | Arch Linux / Debian via [`scripts/setup_backend.sh`](scripts/setup_backend.sh) |
+| Dev / prod | [`docker compose up`](docker-compose.yml) ; deploy auto branche [`production`](docs/deploy-debian-vps.md) |
 
 ```text
 ChunkNorris/
 ├── .env.example             # Modèle unique (versionné) — Laravel + Vite
 ├── .env                     # Valeurs locales (gitignore)
-├── backend/                 # API Laravel + MariaDB
+├── docker-compose.yml       # Stack commune
+├── docker-compose.override.yml  # Local (Vite, bind-mounts)
+├── docker-compose.prod.yml  # Prod (HTTPS, certbot)
+├── docker/                  # Dockerfiles PHP-FPM + Apache
+├── backend/                 # API Laravel
 ├── frontend/                # SPA React (Vite)
-├── scripts/
-│   ├── setup_backend.sh     # Backend Arch / Debian (sans frontend)
-│   ├── setup_frontend.sh    # Frontend Arch / Debian (sans backend)
-│   └── apache/              # Template + VirtualHost généré
+├── scripts/                 # certbot init, bootstrap VPS, coverage
 ├── PROJET WEB EPITA 2A.pdf  # Cahier des charges
 └── README.md
 ```
@@ -70,28 +71,22 @@ ChunkNorris/
 
 ```bash
 cp .env.example .env
-# Éditer .env (équipe / VPS / clés IA) — DB_PASSWORD peut rester CHANGE_ME
-chmod +x scripts/setup_backend.sh scripts/setup_frontend.sh
+# Éditer .env : DB_PASSWORD (obligatoire), LLM_*, EMBED_* …
+# DB_HOST=db (Docker)
 
-# Backend — interactif UNIQUEMENT si DB_PASSWORD vide/CHANGE_ME (obligatoire)
-./scripts/setup_backend.sh
-./scripts/setup_backend.sh --prod
-
-# Frontend — NON interactif (valeurs depuis .env / défauts). Sudo seulement si Node absent.
-./scripts/setup_frontend.sh
-./scripts/setup_frontend.sh --prod   # + npm run build → frontend/dist
+docker compose up --build
+# → API http://localhost/api/health
+# → OpenAPI http://localhost/docs/api
+# → SPA Vite http://localhost:5173
 ```
 
-**Production VPS Debian (pas à pas)** : [`docs/deploy-debian-vps.md`](docs/deploy-debian-vps.md) — DNS, `.env` prod, `setup_* --prod`, Apache SPA+API, Certbot, Supervisor (queues), Stripe live, backups, redeploy.
-
-Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, et inversement).
+**Production VPS Debian** : [`docs/deploy-debian-vps.md`](docs/deploy-debian-vps.md) — Docker Engine, `.env` prod, Certbot, GitHub Actions sur `production`, Stripe live.
 
 | Environnement | URLs |
 |---------------|------|
-| API Apache | `http://localhost/api/health` · `http://localhost/docs/api` |
-| API Artisan | `cd backend && php artisan serve` → `:8000` |
-| SPA Vite | `cd frontend && npm run dev` → `:5173` (`VITE_API_URL`) |
-| Dev all-in-one | `./scripts/dev_all.sh` → API + SPA + Stripe listen (+ `STRIPE_WEBHOOK_SECRET` dans `.env`) |
+| API (Apache conteneur) | `http://localhost/api/health` · `http://localhost/docs/api` |
+| SPA Vite (compose) | `http://localhost:5173` (`VITE_API_URL=http://localhost`) |
+| Stripe webhooks (local) | `stripe listen --forward-to http://localhost/api/webhooks/stripe` |
 | Lint / format | `cd frontend && npm run lint` · `npm run format` (OxLint + Prettier) |
 
 ---
@@ -160,7 +155,7 @@ Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, 
 #### 0. Socle
 
 - [x] Outillage
-  - [x] `scripts/setup_backend.sh` (Arch / Debian)
+  - [x] Docker Compose (Apache / PHP-FPM / MariaDB)
   - [x] Projet Laravel API-only
   - [x] MariaDB branchée (`.env`)
 - [x] Surface HTTP minimale
@@ -309,7 +304,7 @@ Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, 
   - [x] `POST /api/webhooks/stripe` (idempotent → crédits + facture)
   - [x] Succès `checkout.session.completed` + `paid` → `FulfillCapturedPurchase` (crédits + facture PDF/XML)
   - [x] Échec session `checkout.session.expired` → payment/purchase `failed` (pas de crédits ni facture)
-  - [x] Config `.env` (`STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`) + `./scripts/dev_all.sh`
+  - [x] Config `.env` (`STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`) + `stripe listen` → Apache Docker
 - [x] Stripe — suite
   - [x] Webhook `payment_intent.payment_failed` → `payment.status=failed` + `failure_code`
   - [x] Remboursements / chargebacks (`charge.refunded`, `charge.dispute.created`) → reverse ledger + facture `credited`
@@ -439,6 +434,6 @@ Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, 
 | Backend simulé | **Fait** | `purchase-simulated` pour CI / sans clés |
 | Frontend boutique MVP | **À faire** | UI packs/unité, redirect Checkout, retour success/cancel, factures |
 | Frontend Stripe suite | **À faire** | UX échec carte, remboursement/litige, abandon panier (API cancel prête) |
-| Ops local | **Fait** | `./scripts/dev_all.sh` + variables `STRIPE_*` dans [`.env.example`](.env.example) |
+| Ops local | **Fait** | `docker compose up` + variables `STRIPE_*` dans [`.env.example`](.env.example) |
 
 Référence contrats : [`docs/api-contract.md`](docs/api-contract.md) (crédits / checkout / webhooks / factures).

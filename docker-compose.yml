@@ -1,0 +1,108 @@
+# ChunkNorris — stack commune (local + prod)
+# Local  : docker compose up --build
+# Prod   : docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+
+name: chunknorris
+
+services:
+  db:
+    image: mariadb:11.7
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-chunknorris}
+      MYSQL_USER: ${DB_USERNAME:-chunknorris_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD requis dans .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootsecret}
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks:
+      - chunknorris
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      DB_CONNECTION: mariadb
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-chunknorris}
+      DB_USERNAME: ${DB_USERNAME:-chunknorris_user}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD requis dans .env}
+    volumes:
+      - app_storage:/var/www/backend/storage
+      - ./.env:/var/www/.env
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - chunknorris
+
+  queue:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    restart: unless-stopped
+    command: ["php", "artisan", "queue:work", "database", "--sleep=1", "--tries=3", "--max-time=3600"]
+    env_file:
+      - .env
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      SKIP_MIGRATE: "1"
+      SKIP_CACHE: "1"
+      DB_CONNECTION: mariadb
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-chunknorris}
+      DB_USERNAME: ${DB_USERNAME:-chunknorris_user}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD requis dans .env}
+    volumes:
+      - app_storage:/var/www/backend/storage
+      - ./.env:/var/www/.env
+    depends_on:
+      db:
+        condition: service_healthy
+      app:
+        condition: service_started
+    networks:
+      - chunknorris
+
+  apache:
+    build:
+      context: .
+      dockerfile: docker/apache/Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost}
+        VITE_APP_NAME: ${VITE_APP_NAME:-ChunkNorris}
+    restart: unless-stopped
+    environment:
+      SERVER_NAME: ${SERVER_NAME:-localhost}
+      PHP_FPM_HOST: app
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - certbot_www:/var/www/certbot
+      - certbot_certs:/etc/letsencrypt
+    depends_on:
+      - app
+    networks:
+      - chunknorris
+
+volumes:
+  db_data:
+  app_storage:
+  certbot_www:
+  certbot_certs:
+
+networks:
+  chunknorris:
+    driver: bridge
