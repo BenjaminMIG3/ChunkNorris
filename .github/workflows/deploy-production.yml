@@ -36,5 +36,5 @@ jobs:
             docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T app php artisan config:cache
             docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T app php artisan route:cache
             docker compose -f docker-compose.yml -f docker-compose.prod.yml restart queue apache
-            curl -fsS --max-time 15 "http://127.0.0.1/api/health" || curl -fsS --max-time 15 "https://127.0.0.1/api/health" || true
+            curl -fsS --max-time 15 "http://127.0.0.1:8080/api/health" || true
             echo "Deploy OK"
