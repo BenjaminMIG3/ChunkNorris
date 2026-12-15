@@ -33,6 +33,10 @@ COPY docker/php/entrypoint.sh /usr/local/bin/chunknorris-entrypoint
 RUN sed -i 's/\r$//' /usr/local/bin/chunknorris-entrypoint \
     && chmod +x /usr/local/bin/chunknorris-entrypoint
 
+# Invalide le cache BuildKit quand le commit change (sinon COPY backend/ peut rester stale)
+ARG BUILD_REV=dev
+RUN echo "$BUILD_REV" > /tmp/chunknorris-build-rev
+
 # Code app (prod image) ; en local le bind-mount écrase /var/www
 COPY backend/composer.json backend/composer.lock ./
 RUN composer install \

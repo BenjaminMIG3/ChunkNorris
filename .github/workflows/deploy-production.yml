@@ -31,7 +31,13 @@ jobs:
             git fetch --all --prune
             git checkout production
             git pull --ff-only origin production
-            docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+            BUILD_REV="$(git rev-parse HEAD)"
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml build \
+              --build-arg BUILD_REV="$BUILD_REV" \
+              --build-arg VITE_API_URL="${VITE_API_URL:-https://benjamin.dusunceli.13h37.io}" \
+              --build-arg VITE_APP_NAME="${VITE_APP_NAME:-ChunkNorris}" \
+              app apache queue
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate
             docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T app php artisan migrate --force
             # Catalogue boutique (idempotent) — sans seed, /credits affiche « Aucun pack »
             docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T app php artisan db:seed --class=ProductCatalogSeeder --force

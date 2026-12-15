@@ -8,8 +8,10 @@ FROM node:${NODE_VERSION}-bookworm AS frontend-build
 
 ARG VITE_API_URL=https://holy-tree.duckdns.org
 ARG VITE_APP_NAME=ChunkNorris
+ARG BUILD_REV=dev
 
 WORKDIR /repo
+RUN echo "$BUILD_REV" > /tmp/chunknorris-build-rev
 COPY frontend/package.json frontend/package-lock.json* ./frontend/
 RUN cd frontend && npm ci --no-audit --no-fund
 
