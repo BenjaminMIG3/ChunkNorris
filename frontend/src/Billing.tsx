@@ -131,7 +131,8 @@ export function Credits() {
   const action = useAction();
   const checkout = params.get('checkout');
 
-  if (checkout && checkout !== 'success' && pending) {
+  // Retour Stripe : vider le panier local (success inclus — sinon « Paiement en cours » revient après fermeture de la bannière)
+  if (checkout && ['success', 'cancel', 'failed'].includes(checkout) && pending) {
     clearCheckout();
     setPending(null);
   }
@@ -149,11 +150,7 @@ export function Credits() {
     const timer = window.setInterval(() => {
       n += 1;
       balance.refresh();
-      if (n >= 6) {
-        window.clearInterval(timer);
-        clearCheckout();
-        setPending(null);
-      }
+      if (n >= 6) window.clearInterval(timer);
     }, 2000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -221,6 +218,8 @@ export function Credits() {
   }
 
   function dismissCheckout() {
+    clearCheckout();
+    setPending(null);
     const next = new URLSearchParams(params);
     next.delete('checkout');
     setParams(next, { replace: true });
@@ -249,7 +248,7 @@ export function Credits() {
         </p>
       </div>
 
-      {pending && checkout !== 'success' && (
+      {pending && !checkout && (
         <section className="box">
           <h2>Paiement en cours</h2>
           <p>Une session Stripe est encore ouverte pour ce compte.</p>
