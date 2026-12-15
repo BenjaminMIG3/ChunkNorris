@@ -115,8 +115,11 @@ Lien e-mail : `{FRONTEND_URL}/reset-password?token=…&email=…` (la SPA appell
 
 #### `GET /api/email/verify/{id}/{hash}` — public, URL signée
 
-Réponse `200` : `{ "message": "Adresse e-mail vérifiée." }`  
-Déjà vérifié : `200` idempotent. Signature invalide / expirée : `403`.
+Query : `expires`, `signature` (middleware `signed`).  
+- Client JSON (`Accept: application/json`) : `200` `{ "message": "Adresse e-mail vérifiée." }` (idempotent si déjà vérifié). Signature invalide / expirée : `403`.
+- Navigateur (lien e-mail) : redirection `302` vers `{FRONTEND_URL}/verify-email/{id}/{hash}?expires=…&signature=…` (page SPA qui rappelle cette API en JSON).
+
+Lien dans l’e-mail : `{FRONTEND_URL}/verify-email/{id}/{hash}?expires=…&signature=…`.
 
 #### `POST /api/email/verification-notification` — Bearer
 

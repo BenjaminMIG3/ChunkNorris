@@ -45,7 +45,8 @@ class AppServiceProvider extends ServiceProvider
         });
 
         VerifyEmail::createUrlUsing(static function (object $notifiable): string {
-            return URL::temporarySignedRoute(
+            // Signature calculée sur l’URL API ; le lien e-mail ouvre la SPA qui rappelle l’API.
+            $apiUrl = URL::temporarySignedRoute(
                 'verification.verify',
                 now()->addMinutes(60),
                 [
@@ -53,6 +54,12 @@ class AppServiceProvider extends ServiceProvider
                     'hash' => sha1($notifiable->getEmailForVerification()),
                 ]
             );
+
+            $parts = parse_url($apiUrl);
+            $path = (string) preg_replace('#^/api/email/verify/#', '/verify-email/', $parts['path'] ?? '');
+            $frontend = rtrim((string) env('FRONTEND_URL', env('APP_URL', 'http://localhost:5173')), '/');
+
+            return $frontend.$path.(isset($parts['query']) ? '?'.$parts['query'] : '');
         });
 
         ResetPassword::createUrlUsing(static function (object $notifiable, string $token): string {

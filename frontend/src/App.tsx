@@ -17,7 +17,7 @@ import { Dashboard } from './Dashboard';
 import { Session, useSession, useAction, useQuery } from './services/hooks';
 import { api, tokenKey, type User } from './services/api';
 import { Loading, Feedback } from './components/Controls';
-import { Auth, Profile } from './Account';
+import { Auth, Profile, VerifyEmail } from './Account';
 import { Documents, DocumentEditor } from './Documents';
 import { Chat, History } from './Chat';
 import { Credits, Invoices } from './Billing';
@@ -192,6 +192,7 @@ export default function App() {
         {['login', 'register', 'forgot-password', 'reset-password'].map((path) => (
           <Route key={path} path={path} element={<Auth key={path} />} />
         ))}
+        <Route path="verify-email/:id/:hash" element={<VerifyEmail />} />
         <Route element={<Workspace />}>
           <Route index element={<Dashboard />} />
           <Route path="documents" element={<Documents />} />

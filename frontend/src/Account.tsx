@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError, tokenKey, type User } from './services/api';
 import { useSession, useAction } from './services/hooks';
 import { Feedback } from './components/Controls';
@@ -9,6 +9,7 @@ const titles: Record<string, string> = {
   '/register': 'Créer un compte',
   '/forgot-password': 'Mot de passe oublié',
   '/reset-password': 'Nouveau mot de passe',
+  '/verify-email': 'Vérification e-mail',
 };
 function Passwords() {
   return (
@@ -33,12 +34,61 @@ function Identity({ user }: { user?: User }) {
     </label>
   );
 }
+export function VerifyEmail() {
+  const { id = '', hash = '' } = useParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const action = useAction();
+  useEffect(() => {
+    document.title = titles['/verify-email'] + ' · ' + appName;
+    const query = params.toString();
+    void action.run(async () => {
+      const path =
+        '/email/verify/' +
+        encodeURIComponent(id) +
+        '/' +
+        encodeURIComponent(hash) +
+        (query ? '?' + query : '');
+      const { message } = await api<{ message: string }>(path, 'GET');
+      return message;
+    });
+    // Une seule tentative au montage (lien signé).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, hash]);
+  return (
+    <main className="auth">
+      <section className="box">
+        <div className="bar">
+          <img src="/favicon.svg" alt="" width="40" />
+          <strong>{appName}</strong>
+        </div>
+        <div>
+          <h1>{titles['/verify-email']}</h1>
+          <p className="subtitle">
+            {action.busy
+              ? 'Validation de votre adresse e-mail…'
+              : action.error
+                ? 'Impossible de valider ce lien.'
+                : 'Votre adresse e-mail est confirmée.'}
+          </p>
+        </div>
+        <Feedback {...action} />
+        {!action.busy && (
+          <button className="btn primary" type="button" onClick={() => navigate('/login', { replace: true })}>
+            {action.error ? 'Retour à la connexion' : 'Se connecter'}
+          </button>
+        )}
+      </section>
+    </main>
+  );
+}
+
 export function Auth() {
   const { pathname, state } = useLocation();
   const path = pathname.toLowerCase().replace(/\/+$/, '');
   const [params] = useSearchParams();
   useEffect(() => {
-    document.title = titles[path] + ' · ' + appName;
+    document.title = (titles[path] ?? appName) + ' · ' + appName;
   }, [path]);
   const navigate = useNavigate();
   const action = useAction();
