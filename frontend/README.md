@@ -4,55 +4,37 @@ L’application utilise React, TypeScript, Vite et React Router. Le navigateur c
 
 ## Démarrage local
 
-Depuis la racine du dépôt, suivre le [guide du projet](../README.md) pour préparer PHP, Composer, MariaDB avec VECTOR, les migrations et le fichier unique `.env`. Pour une installation neuve, partir de [l’exemple](../.env.example). Conserver le fichier existant si le projet est déjà configuré.
+Stack via **Docker Compose** (ADR-013) — voir le [guide racine](../README.md). Un seul [`.env`](../.env.example) à la racine.
 
-Valeurs de développement attendues dans le fichier commun
+```bash
+cp .env.example .env   # une fois, puis éditer DB_PASSWORD / LLM_* / EMBED_*
+docker compose up --build
+```
+
+| Service | URL |
+|---------|-----|
+| API (Apache) | http://localhost/api/health |
+| OpenAPI | http://localhost/docs/api |
+| SPA Vite | http://localhost:5173 |
+
+Valeurs de développement attendues dans le fichier commun :
 
 ```dotenv
-APP_URL=http://localhost:8000
+APP_URL=http://localhost
 FRONTEND_URL=http://localhost:5173
-VITE_API_URL=http://localhost:8000
+VITE_API_URL=http://localhost
 VITE_APP_NAME=ChunkNorris
 ```
 
-Vite lit ce fichier à la construction et au démarrage. Ne jamais mettre de secret dans une variable `VITE_*`. L’interface ajoute elle-même le suffixe `/api`. Le protocole, le nom d’hôte et le port de l’interface doivent correspondre à `FRONTEND_URL` pour CORS. Redémarrer Vite après modification.
+Vite lit ce fichier à la construction et au démarrage. Ne jamais mettre de secret dans une variable `VITE_*`. L’interface ajoute elle-même le suffixe `/api`. Le protocole, le nom d’hôte et le port de l’interface doivent correspondre à `FRONTEND_URL` pour CORS. Redémarrer le service `frontend` (ou Vite) après modification.
 
-### Lancement automatique sur Arch Linux
-
-Depuis la racine du dépôt, après installation du backend, avec MariaDB en service et les ports 8000 et 5173 libres, exécuter :
+Seed démo (Alice / Bruno, catalogue) depuis le conteneur app, si besoin :
 
 ```bash
-bash frontend/scripts/start-local.sh --demo
+docker compose exec app php artisan db:seed
 ```
 
-Le lancement vérifie MariaDB, démarre le serveur PHP local avec le routeur de Laravel, vérifie la santé, la documentation et CORS, puis lance le worker et Vite avec ouverture du navigateur. Garder ce terminal ouvert. Ctrl+C arrête les processus lancés. Les services Apache et PHP-FPM sur le port 80 sont vérifiés séparément. Le serveur Laravel sur le port 8000 lit le fichier privé sous votre compte.
-
-L’option `--demo` est réservée à la base locale de développement `chunknorris`. Elle appelle les seeders de l’équipe pour Alice et Bruno seulement si les deux adresses sont absentes. Le catalogue est initialisé uniquement si les produits et régimes fiscaux sont tous deux vides. Aucun compte administrateur n’est créé. Omettre `--demo` pour démarrer sans seeding.
-
-### Lancement manuel
-
-Ouvrir trois terminaux à la racine, avec le backend déjà installé et configuré.
-
-```bash
-# 1. Serveur Laravel
-cd backend
-php artisan serve --host=localhost --port=8000
-```
-
-```bash
-# 2. Traitement asynchrone des documents pour une file database
-cd backend
-php artisan queue:work
-```
-
-```bash
-# 3. Interface avec une version récente de Node (testée avec Node 26)
-cd frontend
-npm ci
-npm run dev -- --strictPort
-```
-
-Vérifier [la santé de Laravel](http://localhost:8000/api/health) puis ouvrir [ChunkNorris](http://localhost:5173). Le contrat est décrit dans [la documentation API](../docs/api-contract.md) et dans [Scramble](http://localhost:8000/docs/api).
+Le contrat est décrit dans [la documentation API](../docs/api-contract.md) et dans [Scramble](http://localhost/docs/api).
 
 ## Parcours à vérifier
 

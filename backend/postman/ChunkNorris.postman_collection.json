@@ -1,13 +1,13 @@
 {
   "info": {
     "name": "ChunkNorris API — Full Suite",
-    "description": "Suite complète happy-path + edge cases pour l'API ChunkNorris.\n\n## Prérequis\n1. API up (`php artisan serve` → baseUrl)\n2. Migrations + seed : `php artisan migrate --seed` (Alice/Bruno + packs crédits)\n3. Importer aussi l'environnement `ChunkNorris.local`\n4. Pour les tests Admin : définir `adminEmail`/`adminPassword` (user role=admin)\n\n## Ordre recommandé\nLancer le dossier **00 Bootstrap** puis **Collection Runner** (Keep variable values).\nLes IDs (document, conversation, invoice…) sont stockés en variables de collection.",
+    "description": "Suite complète happy-path + edge cases pour l'API ChunkNorris.\n\n## Prérequis\n1. API up via Docker Compose (`docker compose up` → baseUrl = http://localhost)\n2. Migrations + seed : `docker compose exec app php artisan migrate --seed` (Alice/Bruno + packs crédits)\n3. Importer aussi l'environnement `ChunkNorris.local`\n4. Pour les tests Admin : définir `adminEmail`/`adminPassword` (user role=admin)\n\n## Ordre recommandé\nLancer le dossier **00 Bootstrap** puis **Collection Runner** (Keep variable values).\nLes IDs (document, conversation, invoice…) sont stockés en variables de collection.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://127.0.0.1:8000"
+      "value": "http://localhost"
     },
     {
       "key": "token",
