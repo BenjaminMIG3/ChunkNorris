@@ -50,7 +50,7 @@ function AssistantBanner() {
       <h2>Interrogez vos documents</h2>
       <p>Obtenez une réponse précise avec ses sources.</p>
       <ActionLink to="/chat" icon="spark">
-        Ouvrir l’assistant IA
+        Continuer l’assistant IA
       </ActionLink>
     </section>
   );

@@ -15,6 +15,7 @@ import { Icon, type IconName } from './components/Icon';
 import { ActionLink } from './components/UI';
 import { Dashboard } from './Dashboard';
 import { Session, useSession, useAction, useQuery } from './services/hooks';
+import { ConversationProvider } from './services/conversation';
 import { api, tokenKey, type User } from './services/api';
 import { Loading, Feedback } from './components/Controls';
 import { Auth, Profile, VerifyEmail } from './Account';
@@ -187,8 +188,10 @@ function Workspace() {
     );
   return (
     <Session.Provider value={{ user, setUser }}>
-      <Layout />
-      <AssistantHost />
+      <ConversationProvider>
+        <Layout />
+        <AssistantHost />
+      </ConversationProvider>
     </Session.Provider>
   );
 }

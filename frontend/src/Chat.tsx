@@ -1,38 +1,54 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import {
-  api,
-  ApiError,
-  type Page,
-  type Conversation,
-  type Message,
-  type User,
-} from './services/api';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ApiError, type Page, type Conversation, type Message } from './services/api';
 import { usePage, useAction, useQuery, useSession, date } from './services/hooks';
+import { useConversation } from './services/conversation';
 import { Feedback, Loading, Pager } from './components/Controls';
-import { ActionLink } from './components/UI';
 import { Icon } from './components/Icon';
+
 export function History() {
   const page = usePage();
+  const navigate = useNavigate();
   const query = useQuery<Page<Conversation>>('/conversations?page=' + page);
+  const { conversationId, selectConversation, startNewConversation, setPanelOpen } =
+    useConversation();
   if (!query.data) return <Loading {...query} />;
   return (
     <div className="stack">
       <div className="bar spread">
         <h1>Historique</h1>
-        <ActionLink to="/chat" icon="spark">
-          Nouvelle conversation
-        </ActionLink>
+        <button
+          type="button"
+          className="btn primary"
+          onClick={() => {
+            startNewConversation();
+            setPanelOpen(true);
+            navigate('/chat', { state: { fresh: true } });
+          }}
+        >
+          <Icon name="spark" size={16} /> Nouvelle conversation
+        </button>
       </div>
       <section className="box">
         {query.data.data.map((c) => (
-          <Link className="line" key={c.id} to={'/chat/' + c.id}>
+          <button
+            className={'line' + (c.id === conversationId ? ' active' : '')}
+            type="button"
+            key={c.id}
+            aria-current={c.id === conversationId ? 'true' : undefined}
+            onClick={() => {
+              void selectConversation(c.id).then(() => {
+                setPanelOpen(true);
+                navigate('/chat/' + c.id);
+              });
+            }}
+          >
             <div>
               <strong>{c.title || 'Sans titre'}</strong>
               <p>{date(c.updated_at)}</p>
             </div>
             <Icon name="right" />
-          </Link>
+          </button>
         ))}
         {!query.data.data.length && <p>Vous n’avez pas encore posé de question.</p>}
         <Pager meta={query.data.meta} />
@@ -40,6 +56,7 @@ export function History() {
     </div>
   );
 }
+
 export function Bubble({ item }: { item: Message }) {
   const mine = item.role === 'user';
   return (
@@ -73,75 +90,55 @@ export function Bubble({ item }: { item: Message }) {
     </article>
   );
 }
+
 export function Chat() {
   const { id } = useParams();
-  const page = usePage();
-  const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
-  const { user, setUser } = useSession();
+  const { user } = useSession();
+  const {
+    conversationId,
+    messages,
+    loading,
+    busy,
+    selectConversation,
+    startNewConversation,
+    send,
+  } = useConversation();
   const [question, setQuestion] = useState('');
-  const [sending, setSending] = useState('');
-  const active = useRef(true);
-  useEffect(() => {
-    active.current = true;
-    return () => {
-      active.current = false;
-    };
-  }, []);
-  const thread = useRef(id ? Number(id) : null);
   const end = useRef<HTMLDivElement>(null);
   const action = useAction();
-  const query = useQuery<Page<Message>>(
-    id ? '/conversations/' + Number(id) + '/messages?page=' + page : null,
-  );
-  const messages = query.data;
+  const routeId = id ? Number(id) : null;
+  const fresh = Boolean((location.state as { fresh?: boolean } | null)?.fresh);
+
   useEffect(() => {
-    if (messages && !params.has('page') && messages.meta.last_page > 1) {
-      setParams({ page: String(messages.meta.last_page) }, { replace: true });
+    if (routeId && Number.isFinite(routeId)) {
+      if (routeId !== conversationId) void selectConversation(routeId);
       return;
     }
-    if (messages?.data.length || sending) end.current?.scrollIntoView({ block: 'center' });
-  }, [messages, sending, params, setParams]);
-  async function send() {
+    if (fresh) return;
+    if (conversationId) navigate('/chat/' + conversationId, { replace: true });
+  }, [routeId, conversationId, fresh, selectConversation, navigate]);
+
+  useEffect(() => {
+    if (messages.length) end.current?.scrollIntoView({ block: 'center' });
+  }, [messages, busy]);
+
+  async function submit() {
     const content = question.trim();
     if (!content || user.credit_balance < 1) return;
-    if (!thread.current) {
-      const conversation = await api<Conversation>('/conversations', 'POST', {
-        title: content.slice(0, 100),
-      });
-      thread.current = conversation.id;
-    }
-    const path = '/conversations/' + thread.current + '/messages';
-    setSending(content);
     try {
-      const response = await api<{ answer: string; found: boolean; sources: unknown[] }>(
-        path,
-        'POST',
-        { content },
-      );
-      if (
-        typeof response.answer !== 'string' ||
-        typeof response.found !== 'boolean' ||
-        !Array.isArray(response.sources)
-      )
-        throw new ApiError(502, 'Réponse invalide. Consultez l’historique avant de réessayer.');
-      if (!active.current) return;
+      const threadId = await send(content);
       setQuestion('');
-      if (!id) navigate('/chat/' + thread.current, { replace: true });
-      else if (params.has('page')) setParams({}, { replace: true });
-      else query.refresh();
+      if (routeId !== threadId) navigate('/chat/' + threadId, { replace: true });
     } catch (error) {
-      if (error instanceof ApiError && error.status === 402)
-        setUser({ ...user, credit_balance: 0 });
-      throw error;
-    } finally {
-      setSending('');
-      void api<User>('/user')
-        .then(setUser)
-        .catch(() => {});
+      if (!(error instanceof ApiError && error.status === 499)) throw error;
     }
   }
-  if (id && !messages) return <Loading {...query} />;
+
+  if (routeId && loading && routeId !== conversationId)
+    return <Loading refresh={() => void selectConversation(routeId)} />;
+
   return (
     <div className="stack narrow">
       <div className="bar spread">
@@ -149,14 +146,18 @@ export function Chat() {
         <Link className="text" to="/history">
           Historique
         </Link>
-        {id && (
-          <Link className="text" to="/chat">
-            Nouvelle conversation
-          </Link>
-        )}
+        <button
+          type="button"
+          className="text"
+          onClick={() => {
+            startNewConversation();
+            navigate('/chat', { state: { fresh: true } });
+          }}
+        >
+          Nouvelle conversation
+        </button>
       </div>
-      {messages && <Pager meta={messages.meta} />}
-      {!messages?.data.length && !sending && (
+      {!messages.length && !busy && (
         <section className="box welcome">
           <Icon name="spark" size={36} />
           <h2>Que souhaitez-vous savoir ?</h2>
@@ -170,17 +171,16 @@ export function Chat() {
         </section>
       )}
       <div className="stack" role="log" aria-label="Messages">
-        {messages?.data.map((item) => (
+        {messages.map((item) => (
           <Bubble key={item.id} item={item} />
         ))}
-        {sending && <div className="bubble mine">{sending}</div>}
         <div ref={end} />
       </div>
       <form
         className="box composer"
         onSubmit={(e) => {
           e.preventDefault();
-          void action.run(send);
+          void action.run(submit);
         }}
       >
         <label>
@@ -195,7 +195,7 @@ export function Chat() {
                   e.currentTarget.form?.requestSubmit();
               }
             }}
-            disabled={action.busy}
+            disabled={action.busy || busy}
             maxLength={8000}
             rows={3}
             required
@@ -208,7 +208,7 @@ export function Chat() {
             {user.credit_balance} crédits · 1 par question
           </Link>
           {user.credit_balance > 0 ? (
-            <button className="btn primary" disabled={!question.trim() || action.busy}>
+            <button className="btn primary" disabled={!question.trim() || action.busy || busy}>
               Envoyer <Icon name="arrow" size={16} />
             </button>
           ) : (
