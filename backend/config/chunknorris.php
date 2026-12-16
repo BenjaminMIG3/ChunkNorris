@@ -21,6 +21,39 @@ return [
         ? max(1, (int) env('RAG_TOP_K'))
         : 5,
 
+    /** Score cosine mini pour retenir un chunk (SQLite / filtre post-VECTOR). */
+    'rag_min_score' => is_numeric(env('RAG_MIN_SCORE'))
+        ? max(0.0, (float) env('RAG_MIN_SCORE'))
+        : 0.15,
+
+    /*
+    | fake = CI / sans clés (Fake* + orchestration)
+    | http = EMBED_* + LLM_* OpenAI-compatible
+    | Le pôle IA peut binder ses propres classes sur les contracts.
+    */
+    'ai' => [
+        'driver' => strtolower((string) env('AI_DRIVER', 'fake')),
+    ],
+
+    'embed' => [
+        'provider' => env('EMBED_PROVIDER'),
+        'api_url' => env('EMBED_API_URL'),
+        'api_key' => env('EMBED_API_KEY'),
+        'model' => env('EMBED_MODEL'),
+    ],
+
+    'llm' => [
+        'provider' => env('LLM_PROVIDER'),
+        'api_url' => env('LLM_API_URL'),
+        'api_key' => env('LLM_API_KEY'),
+        'model' => env('LLM_MODEL'),
+    ],
+
+    'chunking' => [
+        'size' => is_numeric(env('CHUNK_SIZE')) ? max(64, (int) env('CHUNK_SIZE')) : 800,
+        'overlap' => is_numeric(env('CHUNK_OVERLAP')) ? max(0, (int) env('CHUNK_OVERLAP')) : 100,
+    ],
+
     'signup_bonus_credits' => is_numeric(env('SIGNUP_BONUS_CREDITS'))
         ? max(0, (int) env('SIGNUP_BONUS_CREDITS'))
         : 20,

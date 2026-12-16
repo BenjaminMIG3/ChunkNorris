@@ -267,14 +267,20 @@ Hors owner → `403`. PDF/XML stockés sous `storage/app/private/invoices/{user_
 
 ## Contrat Laravel ↔ service IA (interne)
 
-Indépendant du HTTP public si le RAG est un service dédié. Schémas cibles à aligner avec le pôle IA :
+Orchestration **backend** (`DocumentIngestOrchestrator`, `ChatRagOrchestrator`) ; le pôle IA branche les ports PHP (ou `AI_DRIVER=http` OpenAI-compatible).
 
-| Opération | Entrée (concept) | Sortie (concept) |
-|-----------|------------------|------------------|
-| `embed` | texte(s) | vecteur(s) dim = `EMBED_DIM` |
-| `ingest` | `document_id`, texte / chemin | statut job |
-| `search` | `user_id`, query embed, `top_k` | chunks + scores |
-| `generate` | question + passages | texte + mapping sources |
-| `health` | — | ok / dépendances |
+| Port PHP | Rôle | Défaut |
+|----------|------|--------|
+| `DocumentTextExtractor` | extract fichier → texte | Fake (CI) / TXT natif (`http`) ; **PDF/DOCX = IA** |
+| `TextChunker` | texte → chunks | `OverlappingTextChunker` (`CHUNK_SIZE` / `CHUNK_OVERLAP`) |
+| `EmbeddingProvider` | textes → vecteurs `EMBED_DIM` | Fake / `OpenAiCompatibleEmbeddingProvider` |
+| `LlmClient` | question + passages → réponse | Fake / `OpenAiCompatibleLlmClient` |
 
+| Opération orchestrée | Flux |
+|----------------------|------|
+| ingest (job) | extract → chunk → embed → store (`user_id` + `document_id`) |
+| search | embed question → top-K owner + docs `ready` (MariaDB `VEC_DISTANCE_COSINE` / cosine PHP en tests) |
+| generate | passages retenus **uniquement** → LLM ; sinon « information introuvable… » |
+
+Config : `AI_DRIVER=fake|http`, `EMBED_*`, `LLM_*`, `RAG_TOP_K`, `RAG_MIN_SCORE`.  
 Aucun agent front ne consomme ce contrat interne directement.

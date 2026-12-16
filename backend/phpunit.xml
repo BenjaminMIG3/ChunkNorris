@@ -19,6 +19,9 @@
         <exclude>
             <!-- Adaptateur SDK Stripe (I/O réseau) : couvert via FakeStripeBillingClient en Feature -->
             <file>app/Services/Stripe/StripeSdkBillingClient.php</file>
+            <!-- Clients HTTP IA (I/O réseau) : couverts via Fake* + Http::fake en Unit -->
+            <file>app/Services/Ai/Http/OpenAiCompatibleEmbeddingProvider.php</file>
+            <file>app/Services/Ai/Http/OpenAiCompatibleLlmClient.php</file>
         </exclude>
     </source>
     <php>
@@ -38,5 +41,8 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="AI_DRIVER" value="fake"/>
+        <env name="EMBED_DIM" value="128"/>
+        <env name="RAG_MIN_SCORE" value="0.22"/>
     </php>
 </phpunit>

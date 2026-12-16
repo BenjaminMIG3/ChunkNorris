@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Chat;
 
+use App\Contracts\EmbeddingProvider;
 use App\Models\Chunk;
 use App\Models\Conversation;
 use App\Models\Document;
@@ -20,13 +21,7 @@ final class ChatRagTest extends TestCase
     {
         $user = User::factory()->create(['credit_balance' => 10]);
         $doc = Document::factory()->for($user)->ready()->create(['title' => 'Politique RH']);
-        Chunk::query()->create([
-            'document_id' => $doc->id,
-            'user_id' => $user->id,
-            'chunk_index' => 0,
-            'content' => 'Le congé parental est de 12 semaines.',
-            'embedding' => '[0,0,0]',
-        ]);
+        $this->storeChunk($doc->id, $user->id, 'Le congé parental est de 12 semaines.');
 
         Sanctum::actingAs($user);
 
@@ -45,13 +40,7 @@ final class ChatRagTest extends TestCase
     {
         $user = User::factory()->create(['credit_balance' => 10]);
         $doc = Document::factory()->for($user)->ready()->create();
-        Chunk::query()->create([
-            'document_id' => $doc->id,
-            'user_id' => $user->id,
-            'chunk_index' => 0,
-            'content' => 'Uniquement des informations sur les tickets restaurant.',
-            'embedding' => '[0,0,0]',
-        ]);
+        $this->storeChunk($doc->id, $user->id, 'Uniquement des informations sur les tickets restaurant.');
 
         Sanctum::actingAs($user);
         $conversationId = Conversation::query()->create(['user_id' => $user->id, 'title' => 'Q'])->id;
@@ -92,19 +81,13 @@ final class ChatRagTest extends TestCase
     {
         $user = User::factory()->create(['credit_balance' => 3]);
         $doc = Document::factory()->for($user)->ready()->create(['title' => 'Doc']);
-        Chunk::query()->create([
-            'document_id' => $doc->id,
-            'user_id' => $user->id,
-            'chunk_index' => 0,
-            'content' => 'Texte utile pour la question.',
-            'embedding' => '[0,0,0]',
-        ]);
+        $this->storeChunk($doc->id, $user->id, 'Texte utile pour la question.');
 
         Sanctum::actingAs($user);
         $conversationId = Conversation::query()->create(['user_id' => $user->id, 'title' => 'Q'])->id;
 
         $this->postJson('/api/conversations/'.$conversationId.'/messages', [
-            'content' => 'question',
+            'content' => 'question texte utile',
         ])->assertCreated();
 
         $this->assertSame(2, $user->fresh()->credit_balance);
@@ -113,6 +96,19 @@ final class ChatRagTest extends TestCase
             'delta' => -1,
             'reason' => 'chat_query',
             'balance_after' => 2,
+        ]);
+    }
+
+    private function storeChunk(int $documentId, int $userId, string $content): void
+    {
+        $embedding = app(EmbeddingProvider::class)->embed([$content])[0];
+
+        Chunk::query()->create([
+            'document_id' => $documentId,
+            'user_id' => $userId,
+            'chunk_index' => 0,
+            'content' => $content,
+            'embedding' => json_encode($embedding, JSON_THROW_ON_ERROR),
         ]);
     }
 }

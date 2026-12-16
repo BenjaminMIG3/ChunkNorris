@@ -7,7 +7,7 @@ L’application utilise React, TypeScript, Vite et React Router. Le navigateur c
 Stack via **Docker Compose** (ADR-013) — voir le [guide racine](../README.md). Un seul [`.env`](../.env.example) à la racine.
 
 ```bash
-cp .env.example .env   # une fois, puis éditer DB_PASSWORD / LLM_* / EMBED_*
+cp .env.example .env   # une fois, puis éditer LLM_* / EMBED_* (DB_PASSWORD=root en local)
 docker compose up --build
 ```
 
@@ -50,7 +50,7 @@ Le contrat est décrit dans [la documentation API](../docs/api-contract.md) et d
 - `src/services/api.ts` gère les requêtes JSON, FormData, les fichiers binaires et les erreurs. Le jeton Sanctum est stocké dans sessionStorage pour l’onglet. La déconnexion appelle Laravel et supprime la copie locale. Une réponse 401 ferme la session. Les actions payantes ne sont pas relancées automatiquement. En cas de coupure, consulter les mouvements et l’historique avant de réessayer.
 - `src/services/hooks.ts` partage l’état de session et la lecture des données. Les listes de documents et leur détail vérifient les analyses en attente toutes les quatre secondes. La recherche filtre la page affichée. Les totaux du tableau de bord viennent de la pagination et du profil. L’API ne fournit pas de compteur personnel de questions sur 30 jours.
 - Laravel vérifie l’adresse via une URL signée valable 60 minutes. Le renvoi exige un jeton, alors que la connexion initiale non vérifiée est refusée. Le renvoi est accessible depuis un profil connecté. Aucun renvoi anonyme n’est disponible. La réinitialisation utilise la route React `/reset-password?token=…&email=…`.
-- Les services Laravel actifs sont `FakeDocumentIngestClient` et `FakeChatRagClient`. Le premier lit les octets du fichier et produit un seul passage. Le second recherche des mots. L’extraction PDF/DOCX et la recherche sémantique complète restent à fournir. Vérifier aussi la compatibilité des vecteurs simulés (au plus huit valeurs JSON) avec la colonne MariaDB VECTOR configurée. Les compteurs de tokens et les coûts sont estimés côté serveur.
+- Ingest / chat : orchestration Laravel (`DocumentIngestOrchestrator`, `ChatRagOrchestrator`) avec `AI_DRIVER=fake` en local/CI. PDF/DOCX et providers réels = pôle IA (`DocumentTextExtractor`, `EmbeddingProvider`, `LlmClient`) ou `AI_DRIVER=http` + `EMBED_*` / `LLM_*`. Les compteurs de tokens et les coûts sont estimés côté serveur.
 - L’API ne propose ni modification ni suppression de conversations. Les citations conservent leur extrait si le document a été supprimé. Les réponses et extraits sont affichés en texte brut.
 - Les paiements sont simulés. Le catalogue fournit les prix HT. Le montant TTC est fourni après l’achat. L’historique repose sur les factures et les 20 derniers mouvements. Le serveur fournit un XML simplifié dont la conformité fiscale reste à valider.
 - Les administrateurs peuvent gérer les utilisateurs. La ressource utilisateur ne donne pas le statut de désactivation individuel. Aucun accès global de gestion des documents, détail de chaque consommation IA ou historique complet d’audit n’est exposé. Les statistiques donnent des agrégats et les 20 derniers événements. La journalisation de l’inscription et de la déconnexion reste à compléter côté serveur.

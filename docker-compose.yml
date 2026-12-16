@@ -11,8 +11,8 @@ services:
     environment:
       MYSQL_DATABASE: ${DB_DATABASE:-chunknorris}
       MYSQL_USER: ${DB_USERNAME:-chunknorris_user}
-      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD requis dans .env}
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootsecret}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-root}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
     volumes:
       - db_data:/var/lib/mysql
     healthcheck:
@@ -37,7 +37,7 @@ services:
       DB_PORT: 3306
       DB_DATABASE: ${DB_DATABASE:-chunknorris}
       DB_USERNAME: ${DB_USERNAME:-chunknorris_user}
-      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD requis dans .env}
+      DB_PASSWORD: ${DB_PASSWORD:-root}
     volumes:
       - app_storage:/var/www/backend/storage
       - ./.env:/var/www/.env
@@ -66,7 +66,7 @@ services:
       DB_PORT: 3306
       DB_DATABASE: ${DB_DATABASE:-chunknorris}
       DB_USERNAME: ${DB_USERNAME:-chunknorris_user}
-      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD requis dans .env}
+      DB_PASSWORD: ${DB_PASSWORD:-root}
     volumes:
       - app_storage:/var/www/backend/storage
       - ./.env:/var/www/.env

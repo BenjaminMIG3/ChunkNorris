@@ -20,7 +20,7 @@ Secrets et paramètres runtime dans **un seul [`.env`](.env)** à la racine (exc
 
 ```bash
 cp .env.example .env   # une fois
-# puis édite .env à la main (VPS, DB_PASSWORD, clés IA, …)
+# puis édite .env à la main (VPS, clés IA, … — DB_PASSWORD=root en local)
 # Supprimer d'éventuels backend/.env ou frontend/.env résiduels
 ```
 
@@ -30,7 +30,7 @@ cp .env.example .env   # une fois
 | `VPS_PROD_*` / `GITHUB_URL` | Démo prod + dépôt |
 | `FIRST_COMMON_TEST` | Preuve du premier test commun |
 | `SERVER_NAME` / `FRONTEND_URL` | Apache + CORS Sanctum |
-| `DB_*` | MariaDB (`DB_PASSWORD` obligatoire avant setup) |
+| `DB_*` | MariaDB (`DB_PASSWORD=root` en local ; fort en prod) |
 | `LLM_*` / `EMBED_*` / `RAG_TOP_K` | Fournisseurs IA séparés (cahier des charges) |
 
 > Avant de coder : envoyer au professeur le lien GitHub, l’adresse du VPS de prod et la répartition.
@@ -71,7 +71,7 @@ ChunkNorris/
 
 ```bash
 cp .env.example .env
-# Éditer .env : DB_PASSWORD (obligatoire), LLM_*, EMBED_* …
+# Éditer .env : LLM_*, EMBED_* … (DB_PASSWORD=root déjà OK en local)
 # DB_HOST=db (Docker)
 
 docker compose up --build

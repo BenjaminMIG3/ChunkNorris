@@ -44,7 +44,7 @@ Secrets : un seul `.env` à la racine (gitignore). Modèle : [`.env.example`](.e
 ## Commandes usuelles
 
 ```bash
-cp .env.example .env          # puis éditer (DB_PASSWORD, LLM_*, EMBED_*)
+cp .env.example .env          # puis éditer (LLM_*, EMBED_* si AI_DRIVER=http ; DB_PASSWORD=root en local)
 docker compose up --build     # API + SPA Vite + MariaDB + queue (+ override local)
 
 # Backend (dans Compose)

@@ -132,7 +132,7 @@ export DB_HOST="${DB_HOST:-db}"
 export DB_PORT="${DB_PORT:-3306}"
 export DB_DATABASE="${DB_DATABASE:-chunknorris}"
 export DB_USERNAME="${DB_USERNAME:-chunknorris_user}"
-export DB_PASSWORD="${DB_PASSWORD:-}"
+export DB_PASSWORD="${DB_PASSWORD:-root}"
 
 ensure_vendor
 wait_for_db

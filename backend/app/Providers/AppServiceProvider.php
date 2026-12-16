@@ -4,11 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
-use App\Contracts\ChatRagClient;
-use App\Contracts\DocumentIngestClient;
 use App\Contracts\StripeBillingClient;
-use App\Services\Ai\FakeChatRagClient;
-use App\Services\Ai\FakeDocumentIngestClient;
 use App\Services\Stripe\StripeSdkBillingClient;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Listeners\SendEmailVerificationNotification;
@@ -27,8 +23,6 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->bind(DocumentIngestClient::class, FakeDocumentIngestClient::class);
-        $this->app->bind(ChatRagClient::class, FakeChatRagClient::class);
         $this->app->singleton(StripeBillingClient::class, StripeSdkBillingClient::class);
     }
 

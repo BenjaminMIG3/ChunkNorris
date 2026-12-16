@@ -64,7 +64,7 @@ Chaîne unique (pas d’éventail de modules frères) :
 |--------|-----------------|-------|
 | Auth, Sanctum, Policies, migrations | Backend | Schéma partagé avec IA pour `chunks` / vecteurs |
 | Upload, fichiers, ACL documents | Backend | Suppression cascade fichiers + chunks |
-| Extracteurs, chunking, embeddings, retrieval | IA | Contrat JSON / jobs avec Backend |
+| Extracteurs PDF/DOCX, chunking avancé, embeddings, LLM | IA | Ports PHP (`DocumentTextExtractor`, `TextChunker`, `EmbeddingProvider`, `LlmClient`) ; orchestration + retrieval owner-scoped = Backend |
 | SPA, client OpenAPI | Frontend | Consomme `/docs/api.json` |
 | Docker Compose, Apache/PHP images, `.env` racine | Backend | Runtime ADR-013 ; SPA buildée dans image Apache (prod) ; un seul `.env` (ADR-012) |
 
