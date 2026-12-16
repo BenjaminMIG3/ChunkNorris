@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\Auth\ResetPasswordController;
 use App\Http\Controllers\Api\ConversationController;
 use App\Http\Controllers\Api\CreditController;
 use App\Http\Controllers\Api\DocumentController;
+use App\Http\Controllers\Api\BillingProfileController;
 use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\StripeWebhookController;
 use App\Http\Controllers\Api\UserController;
@@ -40,6 +41,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/user', [UserController::class, 'show']);
     Route::patch('/user', [UserController::class, 'update']);
     Route::put('/user/password', [UserController::class, 'updatePassword']);
+    Route::get('/user/billing-profile', [BillingProfileController::class, 'show']);
+    Route::put('/user/billing-profile', [BillingProfileController::class, 'update']);
 
     Route::post('/email/verification-notification', [EmailVerificationController::class, 'notice'])
         ->middleware('throttle:auth');

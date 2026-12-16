@@ -178,6 +178,14 @@ if [[ "${SKIP_SEED_CATALOG:-0}" != "1" ]]; then
     php artisan db:seed --class=ProductCatalogSeeder --force --ansi || log "Seed catalogue échoué (non bloquant)"
 fi
 
+# Identité vendeur facture (BILLING_SELLER_* dans .env racine) — sûr à relancer
+if [[ "${SKIP_SEED_BILLING:-0}" != "1" ]]; then
+    log "Identité vendeur facturation (.env)…"
+    php artisan db:seed --class=BillingSellerEnvSeeder --force --ansi || log "Seed vendeur échoué (non bloquant)"
+    # Recharger le shell : le seed a pu écrire le .env après le premier load_dotenv
+    load_dotenv "$ROOT_ENV" || true
+fi
+
 if [[ "$APP_ENV_VALUE" == "production" && "${SKIP_CACHE:-0}" != "1" ]]; then
     log "Caches prod…"
     php artisan config:cache --ansi

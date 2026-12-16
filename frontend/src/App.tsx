@@ -210,6 +210,7 @@ export default function App() {
           <Route path="credits" element={<Credits />} />
           <Route path="billing" element={<Invoices />} />
           <Route path="settings/profile" element={<Profile />} />
+          <Route path="settings/company" element={<Profile />} />
           <Route path="settings/security" element={<Profile />} />
           <Route path="admin" element={<Admin />} />
           <Route

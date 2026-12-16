@@ -42,8 +42,16 @@ final class InvoicePurchaseTest extends TestCase
         $this->getJson('/api/invoices?status=credited')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/invoices?q=Pack')->assertOk()->assertJsonCount(1, 'data');
 
-        $this->get('/api/invoices/'.$invoiceId.'/pdf')->assertOk();
-        $this->get('/api/invoices/'.$invoiceId.'/xml')->assertOk();
+        $pdf = $this->get('/api/invoices/'.$invoiceId.'/pdf')->assertOk();
+        $this->assertStringStartsWith('%PDF-1.4', $pdf->streamedContent());
+        $this->assertStringContainsString('FACTURE', $pdf->streamedContent());
+        $this->assertStringContainsString('Total TTC', $pdf->streamedContent());
+
+        $xml = $this->get('/api/invoices/'.$invoiceId.'/xml')->assertOk();
+        $xmlBody = $xml->streamedContent();
+        $this->assertStringContainsString('<Type>380</Type>', $xmlBody);
+        $this->assertStringContainsString('<LegalNotices>', $xmlBody);
+        $this->assertStringContainsString('<RecoveryFixedFeeEuros>40</RecoveryFixedFeeEuros>', $xmlBody);
     }
 
     public function test_admin_cannot_delete_user_with_invoices(): void

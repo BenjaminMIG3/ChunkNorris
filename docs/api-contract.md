@@ -102,6 +102,32 @@ Réponse `200` : `User`.
 Body : `{ "current_password", "password", "password_confirmation" }`  
 Réponse `200` : `{ "message": "Mot de passe mis à jour." }`
 
+#### `GET /api/user/billing-profile` — Bearer
+
+Profil de facturation **acheteur** (mentions client sur les factures).  
+Si aucune ligne `user_billing_profiles` : valeurs par défaut dérivées du compte (`legal_name` = `name`, `email`, `country` = `FR`).  
+Réponse `200` :
+
+```json
+{
+  "legal_name": "PME Exemple",
+  "email": "facturation@exemple.fr",
+  "address_line": "10 rue de la Paix",
+  "city": "Lyon",
+  "postal_code": "69001",
+  "country": "FR",
+  "vat_number": "FR12345678901"
+}
+```
+
+`stripe_customer_id` n’est jamais exposé.
+
+#### `PUT /api/user/billing-profile` — Bearer
+
+Body : `{ "legal_name", "email", "address_line"?, "city"?, "postal_code"?, "country", "vat_number"? }`  
+`country` : code ISO 2 lettres (ex. `FR`). Upsert atomique owner-scoped.  
+Réponse `200` : même schéma que le `GET`.
+
 #### `POST /api/forgot-password` — public
 
 Body : `{ "email" }`  
