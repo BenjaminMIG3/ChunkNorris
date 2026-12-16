@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { api, ApiError, tokenKey, type User } from './services/api';
-import { useSession, useAction } from './services/hooks';
-import { Feedback } from './components/Controls';
+import { api, ApiError, tokenKey, type BillingProfile, type User } from './services/api';
+import { useSession, useAction, useQuery } from './services/hooks';
+import { Feedback, Loading } from './components/Controls';
 import { appName } from './config';
 const titles: Record<string, string> = {
   '/login': 'Connexion',
@@ -186,7 +186,11 @@ export function Auth() {
 export function Profile() {
   const { user, setUser } = useSession();
   const action = useAction();
-  const security = useLocation().pathname.endsWith('security');
+  const path = useLocation().pathname;
+  const security = path.endsWith('/security');
+  const company = path.endsWith('/company');
+  const billing = useQuery<BillingProfile>(company ? '/user/billing-profile' : null);
+
   return (
     <div className="stack narrow">
       <h1>Mon compte</h1>
@@ -194,73 +198,176 @@ export function Profile() {
         <Link className="text" to="/settings/profile">
           Profil
         </Link>
+        <Link className="text" to="/settings/company">
+          Entreprise
+        </Link>
         <Link className="text" to="/settings/security">
           Sécurité
         </Link>
       </div>
-      <form
-        className="box"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const form = e.currentTarget;
-          const fields = Object.fromEntries(new FormData(form));
-          void action.run(async () => {
-            if (security) {
-              const res = await api<{ message: string }>('/user/password', 'PUT', fields);
-              form.reset();
-              return res.message;
-            }
-            setUser(await api<User>('/user', 'PATCH', fields));
-            return 'Profil mis à jour.';
-          });
-        }}
-      >
-        <h2>{security ? 'Modifier le mot de passe' : 'Informations personnelles'}</h2>
-        {security ? (
-          <>
-            <label>
-              Mot de passe actuel
-              <input
-                name="current_password"
-                type="password"
-                autoComplete="current-password"
-                required
-              />
-            </label>
-            <Passwords />
-          </>
-        ) : (
-          <>
-            <Identity user={user} />
-            <label>
-              Adresse e-mail
-              <input type="email" name="email" defaultValue={user.email} required maxLength={255} />
-            </label>
-            {user.email_verified_at ? (
-              <p>Adresse vérifiée</p>
-            ) : (
-              <button
-                type="button"
-                className="btn"
-                disabled={action.busy}
-                onClick={() =>
-                  action.run(
-                    async () =>
-                      (await api<{ message: string }>('/email/verification-notification', 'POST'))
-                        .message,
-                  )
-                }
-              >
-                Renvoyer le lien de vérification
-              </button>
-            )}
-          </>
-        )}
-        <Feedback {...action} />
-        <button className="btn primary" disabled={action.busy}>
-          Enregistrer
-        </button>
-      </form>
+      {company && !billing.data && !billing.error ? (
+        <Loading refresh={billing.refresh} />
+      ) : (
+        <form
+          className="box"
+          key={company ? 'company-' + (billing.data?.email ?? 'empty') : security ? 'security' : 'profile'}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            const fields = Object.fromEntries(new FormData(form));
+            void action.run(async () => {
+              if (security) {
+                const res = await api<{ message: string }>('/user/password', 'PUT', fields);
+                form.reset();
+                return res.message;
+              }
+              if (company) {
+                await api<BillingProfile>('/user/billing-profile', 'PUT', {
+                  legal_name: String(fields.legal_name || ''),
+                  email: String(fields.email || ''),
+                  address_line: String(fields.address_line || '') || null,
+                  city: String(fields.city || '') || null,
+                  postal_code: String(fields.postal_code || '') || null,
+                  country: String(fields.country || 'FR').toUpperCase(),
+                  vat_number: String(fields.vat_number || '') || null,
+                });
+                billing.refresh();
+                return 'Informations entreprise enregistrées.';
+              }
+              setUser(await api<User>('/user', 'PATCH', fields));
+              return 'Profil mis à jour.';
+            });
+          }}
+        >
+          <h2>
+            {security
+              ? 'Modifier le mot de passe'
+              : company
+                ? 'Informations entreprise'
+                : 'Informations personnelles'}
+          </h2>
+          {company && (
+            <p className="subtitle">
+              Ces mentions apparaissent comme destinataire sur vos factures (profil acheteur).
+            </p>
+          )}
+          {security ? (
+            <>
+              <label>
+                Mot de passe actuel
+                <input
+                  name="current_password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+              <Passwords />
+            </>
+          ) : company ? (
+            <>
+              {billing.error && <p role="alert">{billing.error}</p>}
+              <label>
+                Raison sociale / nom légal
+                <input
+                  name="legal_name"
+                  defaultValue={billing.data?.legal_name ?? user.name}
+                  maxLength={255}
+                  required
+                />
+              </label>
+              <label>
+                E-mail de facturation
+                <input
+                  type="email"
+                  name="email"
+                  defaultValue={billing.data?.email ?? user.email}
+                  maxLength={255}
+                  required
+                />
+              </label>
+              <label>
+                Adresse
+                <input
+                  name="address_line"
+                  defaultValue={billing.data?.address_line ?? ''}
+                  maxLength={255}
+                  autoComplete="street-address"
+                />
+              </label>
+              <label>
+                Code postal
+                <input
+                  name="postal_code"
+                  defaultValue={billing.data?.postal_code ?? ''}
+                  maxLength={32}
+                  autoComplete="postal-code"
+                />
+              </label>
+              <label>
+                Ville
+                <input
+                  name="city"
+                  defaultValue={billing.data?.city ?? ''}
+                  maxLength={255}
+                  autoComplete="address-level2"
+                />
+              </label>
+              <label>
+                Pays (code ISO)
+                <input
+                  name="country"
+                  defaultValue={billing.data?.country ?? 'FR'}
+                  maxLength={2}
+                  minLength={2}
+                  required
+                  autoComplete="country"
+                />
+                <small>Exemple : FR</small>
+              </label>
+              <label>
+                N° TVA intracommunautaire
+                <input
+                  name="vat_number"
+                  defaultValue={billing.data?.vat_number ?? ''}
+                  maxLength={64}
+                  placeholder="FR12345678901"
+                />
+              </label>
+            </>
+          ) : (
+            <>
+              <Identity user={user} />
+              <label>
+                Adresse e-mail
+                <input type="email" name="email" defaultValue={user.email} required maxLength={255} />
+              </label>
+              {user.email_verified_at ? (
+                <p>Adresse vérifiée</p>
+              ) : (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={action.busy}
+                  onClick={() =>
+                    action.run(
+                      async () =>
+                        (await api<{ message: string }>('/email/verification-notification', 'POST'))
+                          .message,
+                    )
+                  }
+                >
+                  Renvoyer le lien de vérification
+                </button>
+              )}
+            </>
+          )}
+          <Feedback {...action} />
+          <button className="btn primary" disabled={action.busy || (company && !!billing.error)}>
+            Enregistrer
+          </button>
+        </form>
+      )}
     </div>
   );
 }

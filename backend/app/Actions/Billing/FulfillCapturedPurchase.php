@@ -12,7 +12,7 @@ use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\User;
 use App\Models\UserBillingProfile;
-use App\Services\Billing\MinimalPdf;
+use App\Services\Billing\InvoicePdfRenderer;
 use App\Services\Credits\CreditLedger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -22,7 +22,7 @@ final class FulfillCapturedPurchase
 {
     public function __construct(
         private readonly CreditLedger $creditLedger,
-        private readonly MinimalPdf $minimalPdf,
+        private readonly InvoicePdfRenderer $invoicePdfRenderer,
     ) {}
 
     /**
@@ -91,7 +91,9 @@ final class FulfillCapturedPurchase
             ]);
 
             $seller = config('chunknorris.billing.seller');
-            InvoiceParty::query()->create([
+            $seller = is_array($seller) ? $seller : [];
+
+            $sellerParty = InvoiceParty::query()->create([
                 'invoice_id' => $invoice->id,
                 'role' => 'seller',
                 'legal_name' => (string) ($seller['name'] ?? 'ChunkNorris'),
@@ -116,7 +118,7 @@ final class FulfillCapturedPurchase
                 ],
             );
 
-            InvoiceParty::query()->create([
+            $buyerParty = InvoiceParty::query()->create([
                 'invoice_id' => $invoice->id,
                 'role' => 'buyer',
                 'legal_name' => $billing->legal_name,
@@ -128,7 +130,7 @@ final class FulfillCapturedPurchase
                 'vat_number' => $billing->vat_number,
             ]);
 
-            InvoiceLine::query()->create([
+            $invoiceLine = InvoiceLine::query()->create([
                 'invoice_id' => $invoice->id,
                 'position' => 1,
                 'label' => $product->name,
@@ -149,18 +151,25 @@ final class FulfillCapturedPurchase
             $pdfPath = $dir.'/'.$number.'.pdf';
             $xmlPath = $dir.'/'.$number.'.xml';
 
-            $pdfBody = sprintf(
-                'Invoice %s - %s - HT %d - TVA %d - TTC %d %s',
-                $number,
-                $product->name,
-                $purchase->amount_ht_cents,
-                $purchase->vat_amount_cents,
-                $purchase->amount_ttc_cents,
-                $purchase->currency,
+            $pdfBytes = $this->invoicePdfRenderer->render(
+                $invoice,
+                $sellerParty,
+                $buyerParty,
+                $invoiceLine,
+                $product,
+                $seller,
             );
-            Storage::disk('local')->put($pdfPath, $this->minimalPdf->render('ChunkNorris Invoice '.$number, $pdfBody));
+            Storage::disk('local')->put($pdfPath, $pdfBytes);
 
-            $xml = $this->buildSimpleXml($invoice, $product, $billing, is_array($seller) ? $seller : [], $purchase);
+            $xml = $this->buildSimpleXml(
+                $invoice,
+                $product,
+                $billing,
+                $seller,
+                $purchase,
+                $invoiceLine,
+                $methodLabel,
+            );
             Storage::disk('local')->put($xmlPath, $xml);
 
             $invoice->forceFill([
@@ -198,18 +207,69 @@ final class FulfillCapturedPurchase
         UserBillingProfile $buyer,
         array $seller,
         Purchase $purchase,
+        InvoiceLine $line,
+        string $paymentMethodLabel,
     ): string {
         $esc = static fn (?string $v): string => htmlspecialchars((string) $v, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        $vatRate = number_format($line->vat_rate_bps / 100, 2, '.', '');
 
         return '<?xml version="1.0" encoding="UTF-8"?>'."\n".
             '<Invoice profile="'.$esc((string) config('chunknorris.billing.facturx_profile', 'en16931')).'">'."\n".
+            '  <Type>380</Type>'."\n".
             '  <Number>'.$esc($invoice->number).'</Number>'."\n".
             '  <IssuedAt>'.$esc($invoice->issued_at?->toIso8601String()).'</IssuedAt>'."\n".
+            '  <ServiceDate>'.$esc($invoice->issued_at?->toDateString()).'</ServiceDate>'."\n".
             '  <Currency>'.$esc($invoice->currency).'</Currency>'."\n".
-            '  <Seller><Name>'.$esc((string) ($seller['name'] ?? 'ChunkNorris')).'</Name></Seller>'."\n".
-            '  <Buyer><Name>'.$esc($buyer->legal_name).'</Name><Email>'.$esc($buyer->email).'</Email></Buyer>'."\n".
-            '  <Line><Label>'.$esc($product->name).'</Label><HtCents>'.$purchase->amount_ht_cents.'</HtCents></Line>'."\n".
-            '  <Totals><Ht>'.$purchase->amount_ht_cents.'</Ht><Vat>'.$purchase->vat_amount_cents.'</Vat><Ttc>'.$purchase->amount_ttc_cents.'</Ttc></Totals>'."\n".
+            '  <PaymentTerms>'.$esc((string) $invoice->payment_terms).'</PaymentTerms>'."\n".
+            '  <PaymentMethod>'.$esc($paymentMethodLabel).'</PaymentMethod>'."\n".
+            '  <Seller>'."\n".
+            '    <Name>'.$esc((string) ($seller['name'] ?? 'ChunkNorris')).'</Name>'."\n".
+            '    <LegalForm>'.$esc(isset($seller['legal_form']) ? (string) $seller['legal_form'] : null).'</LegalForm>'."\n".
+            '    <Address>'.$esc(isset($seller['address']) ? (string) $seller['address'] : null).'</Address>'."\n".
+            '    <PostalCode>'.$esc(isset($seller['postal_code']) ? (string) $seller['postal_code'] : null).'</PostalCode>'."\n".
+            '    <City>'.$esc(isset($seller['city']) ? (string) $seller['city'] : null).'</City>'."\n".
+            '    <Country>'.$esc((string) ($seller['country'] ?? 'FR')).'</Country>'."\n".
+            '    <Email>'.$esc(isset($seller['email']) ? (string) $seller['email'] : null).'</Email>'."\n".
+            '    <Phone>'.$esc(isset($seller['phone']) ? (string) $seller['phone'] : null).'</Phone>'."\n".
+            '    <Siret>'.$esc(isset($seller['siret']) ? (string) $seller['siret'] : null).'</Siret>'."\n".
+            '    <VatNumber>'.$esc(isset($seller['vat_number']) ? (string) $seller['vat_number'] : null).'</VatNumber>'."\n".
+            '    <Rcs>'.$esc(isset($seller['rcs']) ? (string) $seller['rcs'] : null).'</Rcs>'."\n".
+            '    <ShareCapital>'.$esc(isset($seller['share_capital']) ? (string) $seller['share_capital'] : null).'</ShareCapital>'."\n".
+            '    <Ape>'.$esc(isset($seller['ape']) ? (string) $seller['ape'] : null).'</Ape>'."\n".
+            '  </Seller>'."\n".
+            '  <Buyer>'."\n".
+            '    <Name>'.$esc($buyer->legal_name).'</Name>'."\n".
+            '    <Email>'.$esc($buyer->email).'</Email>'."\n".
+            '    <Address>'.$esc($buyer->address_line).'</Address>'."\n".
+            '    <PostalCode>'.$esc($buyer->postal_code).'</PostalCode>'."\n".
+            '    <City>'.$esc($buyer->city).'</City>'."\n".
+            '    <Country>'.$esc($buyer->country).'</Country>'."\n".
+            '    <VatNumber>'.$esc($buyer->vat_number).'</VatNumber>'."\n".
+            '  </Buyer>'."\n".
+            '  <Line>'."\n".
+            '    <Position>'.$line->position.'</Position>'."\n".
+            '    <Label>'.$esc($product->name).'</Label>'."\n".
+            '    <Credits>'.$product->credits.'</Credits>'."\n".
+            '    <Quantity>'.$line->quantity.'</Quantity>'."\n".
+            '    <UnitCode>'.$esc($line->unit_code).'</UnitCode>'."\n".
+            '    <UnitPriceHtCents>'.$line->unit_price_ht_cents.'</UnitPriceHtCents>'."\n".
+            '    <VatRate>'.$esc($vatRate).'</VatRate>'."\n".
+            '    <TaxCategory>'.$esc($line->tax_category).'</TaxCategory>'."\n".
+            '    <TaxNotice>'.$esc($line->tax_legal_notice).'</TaxNotice>'."\n".
+            '    <HtCents>'.$line->line_ht_cents.'</HtCents>'."\n".
+            '    <VatCents>'.$line->line_vat_cents.'</VatCents>'."\n".
+            '    <TtcCents>'.$line->line_ttc_cents.'</TtcCents>'."\n".
+            '  </Line>'."\n".
+            '  <Totals>'."\n".
+            '    <Ht>'.$purchase->amount_ht_cents.'</Ht>'."\n".
+            '    <Vat>'.$purchase->vat_amount_cents.'</Vat>'."\n".
+            '    <Ttc>'.$purchase->amount_ttc_cents.'</Ttc>'."\n".
+            '  </Totals>'."\n".
+            '  <LegalNotices>'."\n".
+            '    <NoEarlyPaymentDiscount>true</NoEarlyPaymentDiscount>'."\n".
+            '    <LatePaymentPenalty>three_times_legal_interest_rate</LatePaymentPenalty>'."\n".
+            '    <RecoveryFixedFeeEuros>40</RecoveryFixedFeeEuros>'."\n".
+            '  </LegalNotices>'."\n".
             '</Invoice>'."\n";
     }
 }

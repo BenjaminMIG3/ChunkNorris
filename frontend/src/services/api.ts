@@ -7,6 +7,15 @@ export type User = {
   credit_balance: number;
   email_verified_at: string | null;
 };
+export type BillingProfile = {
+  legal_name: string;
+  email: string;
+  address_line: string | null;
+  city: string | null;
+  postal_code: string | null;
+  country: string;
+  vat_number: string | null;
+};
 export type Page<T> = {
   data: T[];
   meta: { total: number; current_page: number; last_page: number };
