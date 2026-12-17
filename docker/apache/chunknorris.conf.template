@@ -1,0 +1,34 @@
+# ChunkNorris — généré au démarrage depuis ce template
+ServerName __SERVER_NAME__
+
+<VirtualHost *:80>
+    ServerName __SERVER_NAME__
+
+    DocumentRoot /var/www/frontend/dist
+
+    Alias /.well-known/acme-challenge/ /var/www/certbot/.well-known/acme-challenge/
+    <Directory /var/www/certbot/.well-known/acme-challenge/>
+        Options None
+        AllowOverride None
+        Require all granted
+    </Directory>
+
+    <Directory /var/www/frontend/dist>
+        Options -Indexes +FollowSymLinks
+        AllowOverride None
+        Require all granted
+        FallbackResource /index.html
+    </Directory>
+
+    RewriteEngine On
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Laravel (API + Scramble) → PHP-FPM
+    ProxyPassMatch "^/(api|docs)(/.*)?$" "fcgi://__PHP_FPM_HOST__:9000/var/www/backend/public/index.php"
+
+    __HTTP_REDIRECT__
+
+    ErrorLog /proc/self/fd/2
+    CustomLog /proc/self/fd/1 combined
+</VirtualHost>

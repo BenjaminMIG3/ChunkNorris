@@ -52,6 +52,12 @@ class Invoice extends Model
         return $this->belongsTo(Purchase::class);
     }
 
+    /** @return BelongsTo<Payment, $this> */
+    public function payment(): BelongsTo
+    {
+        return $this->belongsTo(Payment::class);
+    }
+
     /** @return HasMany<InvoiceParty, $this> */
     public function parties(): HasMany
     {

@@ -15,13 +15,15 @@ import { Icon, type IconName } from './components/Icon';
 import { ActionLink } from './components/UI';
 import { Dashboard } from './Dashboard';
 import { Session, useSession, useAction, useQuery } from './services/hooks';
+import { ConversationProvider } from './services/conversation';
 import { api, tokenKey, type User } from './services/api';
 import { Loading, Feedback } from './components/Controls';
-import { Auth, Profile } from './Account';
+import { Auth, Profile, VerifyEmail } from './Account';
 import { Documents, DocumentEditor } from './Documents';
 import { Chat, History } from './Chat';
 import { Credits, Invoices } from './Billing';
 import { Admin } from './Admin';
+import { AssistantHost } from './components/Assistant/AssistantHost';
 import s from './Layout.module.css';
 
 type Page = { path: string; title: string; icon: IconName };
@@ -29,10 +31,10 @@ const workspace: Page[] = [
   { path: '/', title: 'Tableau de bord', icon: 'dashboard' },
   { path: '/documents', title: 'Mes documents', icon: 'folder' },
   { path: '/chat', title: 'Assistant IA', icon: 'spark' },
+  { path: '/credits', title: 'Boutique', icon: 'coins' },
   { path: '/history', title: 'Historique', icon: 'history' },
 ];
 const account: Page[] = [
-  { path: '/credits', title: 'Crédits', icon: 'coins' },
   { path: '/billing', title: 'Factures', icon: 'invoice' },
   { path: '/settings/profile', title: 'Mon profil', icon: 'user' },
 ];
@@ -63,6 +65,11 @@ function Sidebar({ close }: { close?: () => void }) {
               <NavLink key={path} to={path} onClick={close}>
                 <Icon name={icon} />
                 {title}
+                {path === '/credits' && (
+                  <span className={s.badge} aria-label={user.credit_balance + ' crédits'}>
+                    {user.credit_balance}
+                  </span>
+                )}
               </NavLink>
             ))}
           </div>
@@ -181,7 +188,10 @@ function Workspace() {
     );
   return (
     <Session.Provider value={{ user, setUser }}>
-      <Layout />
+      <ConversationProvider>
+        <Layout />
+        <AssistantHost />
+      </ConversationProvider>
     </Session.Provider>
   );
 }
@@ -192,6 +202,7 @@ export default function App() {
         {['login', 'register', 'forgot-password', 'reset-password'].map((path) => (
           <Route key={path} path={path} element={<Auth key={path} />} />
         ))}
+        <Route path="verify-email/:id/:hash" element={<VerifyEmail />} />
         <Route element={<Workspace />}>
           <Route index element={<Dashboard />} />
           <Route path="documents" element={<Documents />} />
@@ -202,6 +213,7 @@ export default function App() {
           <Route path="credits" element={<Credits />} />
           <Route path="billing" element={<Invoices />} />
           <Route path="settings/profile" element={<Profile />} />
+          <Route path="settings/company" element={<Profile />} />
           <Route path="settings/security" element={<Profile />} />
           <Route path="admin" element={<Admin />} />
           <Route

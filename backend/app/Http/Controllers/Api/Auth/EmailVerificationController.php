@@ -8,12 +8,23 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 final class EmailVerificationController extends Controller
 {
-    public function verify(Request $request, int $id, string $hash): JsonResponse
+    public function verify(Request $request, int $id, string $hash): JsonResponse|RedirectResponse
     {
+        // Navigateur (lien e-mail) → page SPA ; clients JSON / tests → réponse API.
+        if (! $request->expectsJson()) {
+            $frontend = rtrim((string) env('FRONTEND_URL', env('APP_URL', 'http://localhost:5173')), '/');
+            $query = $request->getQueryString();
+
+            return redirect()->away(
+                $frontend.'/verify-email/'.$id.'/'.$hash.($query !== null && $query !== '' ? '?'.$query : '')
+            );
+        }
+
         $user = User::query()->findOrFail($id);
 
         if (! hash_equals($hash, sha1($user->getEmailForVerification()))) {

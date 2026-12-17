@@ -168,8 +168,21 @@ label small {
   margin-top: 5px;
 }
 a.line:hover,
+button.line:hover,
 .text {
   color: var(--brand);
+}
+button.line {
+  width: 100%;
+  margin: 0;
+  background: none;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
 }
 .text {
   font-weight: 600;

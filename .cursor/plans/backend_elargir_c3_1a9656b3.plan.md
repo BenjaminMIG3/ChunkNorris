@@ -19,4 +19,4 @@ isProject: false
 
 # Plan 5 — Élargir (C.3) — FAIT
 
-Livré : payment + invoice PDF/XML, ai_usage, admin stats/delete-guard, `scripts/dump_schema.sql.sh`, tests Feature.
+Livré : payment + invoice PDF/XML, ai_usage, admin stats/delete-guard, tests Feature.

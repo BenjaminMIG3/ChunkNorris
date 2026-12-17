@@ -144,6 +144,29 @@ final class AuthFlowTest extends TestCase
         $this->assertTrue($user->fresh()->hasVerifiedEmail());
     }
 
+    public function test_email_verification_browser_redirects_to_spa(): void
+    {
+        $user = User::factory()->unverified()->create();
+
+        $url = URL::temporarySignedRoute(
+            'verification.verify',
+            now()->addMinutes(60),
+            [
+                'id' => $user->id,
+                'hash' => sha1($user->email),
+            ]
+        );
+
+        $frontend = rtrim((string) env('FRONTEND_URL', 'http://localhost:5173'), '/');
+
+        $response = $this->get($url, ['Accept' => 'text/html']);
+        $response->assertRedirect();
+        $this->assertStringContainsString(
+            $frontend.'/verify-email/'.$user->id.'/',
+            (string) $response->headers->get('Location'),
+        );
+    }
+
     public function test_resend_verification_notification(): void
     {
         Notification::fake();

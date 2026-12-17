@@ -1,0 +1,48 @@
+name: Deploy production
+
+on:
+  push:
+    branches:
+      - production
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: SSH deploy VPS
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.PROD_HOST }}
+          username: ${{ secrets.PROD_USER }}
+          key: ${{ secrets.PROD_SSH_KEY }}
+          script_stop: true
+          script: |
+            set -euo pipefail
+            APP_DIR="${{ secrets.PROD_PATH }}"
+            if [ -z "$APP_DIR" ]; then
+              APP_DIR="/var/www/ChunkNorris"
+            fi
+            cd "$APP_DIR"
+            git fetch --all --prune
+            git checkout production
+            git pull --ff-only origin production
+            BUILD_REV="$(git rev-parse HEAD)"
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml build \
+              --build-arg BUILD_REV="$BUILD_REV" \
+              --build-arg VITE_API_URL="${VITE_API_URL:-https://benjamin.dusunceli.13h37.io}" \
+              --build-arg VITE_APP_NAME="${VITE_APP_NAME:-ChunkNorris}" \
+              app apache queue
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T app php artisan migrate --force
+            # Catalogue boutique (idempotent) — sans seed, /credits affiche « Aucun pack »
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T app php artisan db:seed --class=ProductCatalogSeeder --force
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T app php artisan config:cache
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T app php artisan route:cache
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml restart queue apache
+            curl -fsS --max-time 15 "http://127.0.0.1:8080/api/health" || true
+            echo "Deploy OK"

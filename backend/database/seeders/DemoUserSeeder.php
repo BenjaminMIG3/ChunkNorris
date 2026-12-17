@@ -35,5 +35,17 @@ final class DemoUserSeeder extends Seeder
                 'disabled_at' => null,
             ],
         );
+
+        User::query()->updateOrCreate(
+            ['email' => 'admin@example.com'],
+            [
+                'name' => 'Admin ChunkNorris',
+                'password' => 'password',
+                'email_verified_at' => now(),
+                'role' => UserRole::Admin,
+                'credit_balance' => 0,
+                'disabled_at' => null,
+            ],
+        );
     }
 }

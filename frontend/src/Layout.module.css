@@ -56,6 +56,20 @@
   color: var(--brand);
   font-weight: 650;
 }
+.badge {
+  margin-left: auto;
+  min-width: 1.6rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eeedff;
+  color: var(--brand);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+.sidebar nav a[aria-current] .badge {
+  background: white;
+}
 .logout {
   margin-top: auto;
   padding: 32px 14px;

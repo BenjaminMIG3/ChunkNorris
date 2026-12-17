@@ -50,7 +50,7 @@ function AssistantBanner() {
       <h2>Interrogez vos documents</h2>
       <p>Obtenez une réponse précise avec ses sources.</p>
       <ActionLink to="/chat" icon="spark">
-        Ouvrir l’assistant IA
+        Continuer l’assistant IA
       </ActionLink>
     </section>
   );
@@ -91,7 +91,7 @@ export function Dashboard() {
           label="Crédits disponibles"
           value={user.credit_balance}
           icon="coins"
-          detail="Solde actuel"
+          detail="Acheter des crédits"
           to="/credits"
         />
       </div>
