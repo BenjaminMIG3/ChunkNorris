@@ -22,7 +22,8 @@ final class InvoicePurchaseTest extends TestCase
         $user = User::factory()->create(['credit_balance' => 0]);
         Sanctum::actingAs($user);
 
-        $productId = $this->getJson('/api/credits/products')->json('data.0.id');
+        $productId = collect($this->getJson('/api/credits/products')->json('data'))
+            ->firstWhere('code', 'PACK_50')['id'];
 
         $purchase = $this->postJson('/api/credits/purchase-simulated', [
             'product_id' => $productId,
@@ -33,10 +34,24 @@ final class InvoicePurchaseTest extends TestCase
 
         $this->getJson('/api/invoices')
             ->assertOk()
-            ->assertJsonPath('data.0.id', $invoiceId);
+            ->assertJsonPath('data.0.id', $invoiceId)
+            ->assertJsonPath('data.0.status_label', 'Émise')
+            ->assertJsonStructure(['data' => [['label', 'description', 'credits', 'payment_method_label']]]);
 
-        $this->get('/api/invoices/'.$invoiceId.'/pdf')->assertOk();
-        $this->get('/api/invoices/'.$invoiceId.'/xml')->assertOk();
+        $this->getJson('/api/invoices?status=issued')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/invoices?status=credited')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/invoices?q=Pack')->assertOk()->assertJsonCount(1, 'data');
+
+        $pdf = $this->get('/api/invoices/'.$invoiceId.'/pdf')->assertOk();
+        $this->assertStringStartsWith('%PDF-1.4', $pdf->streamedContent());
+        $this->assertStringContainsString('FACTURE', $pdf->streamedContent());
+        $this->assertStringContainsString('Total TTC', $pdf->streamedContent());
+
+        $xml = $this->get('/api/invoices/'.$invoiceId.'/xml')->assertOk();
+        $xmlBody = $xml->streamedContent();
+        $this->assertStringContainsString('<Type>380</Type>', $xmlBody);
+        $this->assertStringContainsString('<LegalNotices>', $xmlBody);
+        $this->assertStringContainsString('<RecoveryFixedFeeEuros>40</RecoveryFixedFeeEuros>', $xmlBody);
     }
 
     public function test_admin_cannot_delete_user_with_invoices(): void
@@ -47,7 +62,8 @@ final class InvoicePurchaseTest extends TestCase
         $user = User::factory()->create(['credit_balance' => 0]);
 
         Sanctum::actingAs($user);
-        $productId = $this->getJson('/api/credits/products')->json('data.0.id');
+        $productId = collect($this->getJson('/api/credits/products')->json('data'))
+            ->firstWhere('code', 'PACK_50')['id'];
         $this->postJson('/api/credits/purchase-simulated', ['product_id' => $productId])->assertCreated();
 
         Sanctum::actingAs($admin);

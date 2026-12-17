@@ -1,0 +1,29 @@
+Listen 443
+
+<VirtualHost *:443>
+    ServerName __SERVER_NAME__
+
+    DocumentRoot /var/www/frontend/dist
+
+    SSLEngine on
+    SSLCertificateFile /etc/letsencrypt/live/__SERVER_NAME__/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/__SERVER_NAME__/privkey.pem
+
+    <Directory /var/www/frontend/dist>
+        Options -Indexes +FollowSymLinks
+        AllowOverride None
+        Require all granted
+        FallbackResource /index.html
+    </Directory>
+
+    RewriteEngine On
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    ProxyPassMatch "^/(api|docs)(/.*)?$" "fcgi://__PHP_FPM_HOST__:9000/var/www/backend/public/index.php"
+
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+    ErrorLog /proc/self/fd/2
+    CustomLog /proc/self/fd/1 combined
+</VirtualHost>

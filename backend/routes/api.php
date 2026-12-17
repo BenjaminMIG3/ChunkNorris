@@ -13,13 +13,17 @@ use App\Http\Controllers\Api\Auth\ResetPasswordController;
 use App\Http\Controllers\Api\ConversationController;
 use App\Http\Controllers\Api\CreditController;
 use App\Http\Controllers\Api\DocumentController;
+use App\Http\Controllers\Api\BillingProfileController;
 use App\Http\Controllers\Api\InvoiceController;
+use App\Http\Controllers\Api\StripeWebhookController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', function () {
     return response()->json(['status' => 'ok']);
 });
+
+Route::post('/webhooks/stripe', StripeWebhookController::class);
 
 Route::middleware('throttle:auth')->group(function (): void {
     Route::post('/register', RegisterController::class);
@@ -37,6 +41,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/user', [UserController::class, 'show']);
     Route::patch('/user', [UserController::class, 'update']);
     Route::put('/user/password', [UserController::class, 'updatePassword']);
+    Route::get('/user/billing-profile', [BillingProfileController::class, 'show']);
+    Route::put('/user/billing-profile', [BillingProfileController::class, 'update']);
 
     Route::post('/email/verification-notification', [EmailVerificationController::class, 'notice'])
         ->middleware('throttle:auth');
@@ -55,6 +61,9 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
     Route::get('/credits', [CreditController::class, 'show']);
     Route::get('/credits/products', [CreditController::class, 'products']);
+    Route::post('/credits/checkout', [CreditController::class, 'checkout']);
+    Route::post('/credits/payments/{payment}/cancel', [CreditController::class, 'cancelCheckout']);
+    Route::post('/credits/payments/{payment}/confirm', [CreditController::class, 'confirmCheckout']);
     Route::post('/credits/purchase-simulated', [CreditController::class, 'purchaseSimulated']);
 
     Route::get('/invoices', [InvoiceController::class, 'index']);

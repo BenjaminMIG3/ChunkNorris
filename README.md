@@ -20,7 +20,7 @@ Secrets et paramètres runtime dans **un seul [`.env`](.env)** à la racine (exc
 
 ```bash
 cp .env.example .env   # une fois
-# puis édite .env à la main (VPS, DB_PASSWORD, clés IA, …)
+# puis édite .env à la main (VPS, clés IA, … — DB_PASSWORD=root en local)
 # Supprimer d'éventuels backend/.env ou frontend/.env résiduels
 ```
 
@@ -30,7 +30,7 @@ cp .env.example .env   # une fois
 | `VPS_PROD_*` / `GITHUB_URL` | Démo prod + dépôt |
 | `FIRST_COMMON_TEST` | Preuve du premier test commun |
 | `SERVER_NAME` / `FRONTEND_URL` | Apache + CORS Sanctum |
-| `DB_*` | MariaDB (`DB_PASSWORD` obligatoire avant setup) |
+| `DB_*` | MariaDB (`DB_PASSWORD=root` en local ; fort en prod) |
 | `LLM_*` / `EMBED_*` / `RAG_TOP_K` | Fournisseurs IA séparés (cahier des charges) |
 
 > Avant de coder : envoyer au professeur le lien GitHub, l’adresse du VPS de prod et la répartition.
@@ -41,23 +41,24 @@ cp .env.example .env   # une fois
 
 | Couche | Choix |
 |--------|--------|
-| Infra imposée | **Debian 13**, **Apache 2**, PHP à jour, **MariaDB**, **HTTPS** (Let’s Encrypt) |
+| Infra imposée | **Debian 13**, **Apache 2**, PHP à jour, **MariaDB**, **HTTPS** (Let’s Encrypt) — via **Docker Compose** |
 | Backend | Laravel (API REST), Sanctum / Bearer token, Scramble (OpenAPI) |
 | Frontend | React (Vite), SPA responsive |
 | IA | Embeddings + LLM séparés (`.env` unique à la racine) |
 | Fournisseurs possibles | Cohere, Scaleway, OpenRouter, OpenAI, Mistral, Ollama, LiteLLM… |
-| Dev local | Arch Linux / Debian via [`scripts/setup_backend.sh`](scripts/setup_backend.sh) |
+| Dev / prod | [`docker compose up`](docker-compose.yml) ; deploy auto branche [`production`](docs/deploy-debian-vps.md) |
 
 ```text
 ChunkNorris/
 ├── .env.example             # Modèle unique (versionné) — Laravel + Vite
 ├── .env                     # Valeurs locales (gitignore)
-├── backend/                 # API Laravel + MariaDB
+├── docker-compose.yml       # Stack commune
+├── docker-compose.override.yml  # Local (Vite, bind-mounts)
+├── docker-compose.prod.yml  # Prod (HTTPS, certbot)
+├── docker/                  # Dockerfiles PHP-FPM + Apache
+├── backend/                 # API Laravel
 ├── frontend/                # SPA React (Vite)
-├── scripts/
-│   ├── setup_backend.sh     # Backend Arch / Debian (sans frontend)
-│   ├── setup_frontend.sh    # Frontend Arch / Debian (sans backend)
-│   └── apache/              # Template + VirtualHost généré
+├── scripts/                 # certbot init, bootstrap VPS, coverage
 ├── PROJET WEB EPITA 2A.pdf  # Cahier des charges
 └── README.md
 ```
@@ -70,25 +71,22 @@ ChunkNorris/
 
 ```bash
 cp .env.example .env
-# Éditer .env (équipe / VPS / clés IA) — DB_PASSWORD peut rester CHANGE_ME
-chmod +x scripts/setup_backend.sh scripts/setup_frontend.sh
+# Éditer .env : LLM_*, EMBED_* … (DB_PASSWORD=root déjà OK en local)
+# DB_HOST=db (Docker)
 
-# Backend — interactif UNIQUEMENT si DB_PASSWORD vide/CHANGE_ME (obligatoire)
-./scripts/setup_backend.sh
-./scripts/setup_backend.sh --prod
-
-# Frontend — NON interactif (valeurs depuis .env / défauts). Sudo seulement si Node absent.
-./scripts/setup_frontend.sh
-./scripts/setup_frontend.sh --prod   # + npm run build → frontend/dist
+docker compose up --build
+# → API http://localhost/api/health
+# → OpenAPI http://localhost/docs/api
+# → SPA Vite http://localhost:5173
 ```
 
-Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, et inversement).
+**Production VPS Debian** : [`docs/deploy-debian-vps.md`](docs/deploy-debian-vps.md) — Docker Engine, `.env` prod, Certbot, GitHub Actions sur `production`, Stripe live.
 
 | Environnement | URLs |
 |---------------|------|
-| API Apache | `http://localhost/api/health` · `http://localhost/docs/api` |
-| API Artisan | `cd backend && php artisan serve` → `:8000` |
-| SPA Vite | `cd frontend && npm run dev` → `:5173` (`VITE_API_URL`) |
+| API (Apache conteneur) | `http://localhost/api/health` · `http://localhost/docs/api` |
+| SPA Vite (compose) | `http://localhost:5173` (`VITE_API_URL=http://localhost`) |
+| Stripe webhooks (local) | `stripe listen --forward-to http://localhost/api/webhooks/stripe` |
 | Lint / format | `cd frontend && npm run lint` · `npm run format` (OxLint + Prettier) |
 
 ---
@@ -148,7 +146,7 @@ Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, 
                                                                         └─ 4.4 Erreurs IA UX
                                                                            └─ 4.5 Preuves Chat
                                                                               └─ 5 Élargir
-                                                                                 └─ 5.1 Crédits
+                                                                                 └─ 5.1 Crédits (+ Stripe Checkout)
                                                                                     └─ 5.2 Admin
                                                                                        └─ 5.3 Audit
                                                                                           └─ 5.4 Prod & qualité
@@ -157,7 +155,7 @@ Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, 
 #### 0. Socle
 
 - [x] Outillage
-  - [x] `scripts/setup_backend.sh` (Arch / Debian)
+  - [x] Docker Compose (Apache / PHP-FPM / MariaDB)
   - [x] Projet Laravel API-only
   - [x] MariaDB branchée (`.env`)
 - [x] Surface HTTP minimale
@@ -294,11 +292,25 @@ Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, 
 #### 5. Élargissement (uniquement si 1→4 verts)
 
 ##### 5.1 Crédits & facturation
-- [ ] Quota gratuit
-  - [ ] Compteur requêtes / solde
-- [ ] Achat simulé (pack / abo)
-- [ ] Facture PDF + XML + historique
-- [ ] Table `ai_usage` (user, date, modèle, tokens, coût)
+- [x] Quota gratuit
+  - [x] Compteur requêtes / solde (`credit_balance` + ledger)
+- [x] Catalogue produits (seed `ProductCatalogSeeder`)
+  - [x] Achat à l’unité `UNIT_1` (`type=credits_unit`)
+  - [x] Packs `PACK_25` / `50` / `100` / `300` / `1000` (`type=credits_pack`, prix dégressifs HT)
+  - [x] `GET /api/credits/products` → HT / TVA / TTC / `price_per_credit_ht_cents`
+- [x] Achat simulé `POST /api/credits/purchase-simulated` (CI / sans Stripe)
+- [x] Stripe Checkout Sandbox
+  - [x] `POST /api/credits/checkout` (session + Customer)
+  - [x] `POST /api/webhooks/stripe` (idempotent → crédits + facture)
+  - [x] Succès `checkout.session.completed` + `paid` → `FulfillCapturedPurchase` (crédits + facture PDF/XML)
+  - [x] Échec session `checkout.session.expired` → payment/purchase `failed` (pas de crédits ni facture)
+  - [x] Config `.env` (`STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`) + `stripe listen` → Apache Docker
+- [x] Stripe — suite
+  - [x] Webhook `payment_intent.payment_failed` → `payment.status=failed` + `failure_code`
+  - [x] Remboursements / chargebacks (`charge.refunded`, `charge.dispute.created`) → reverse ledger + facture `credited`
+  - [x] `POST /api/credits/payments/{payment}/cancel` (expire session + `user_cancelled`)
+- [x] Facture PDF + XML + historique
+- [x] Table `ai_usage` (user, date, modèle, tokens, coût)
 
 ##### 5.2 Admin
 - [ ] Rôle admin
@@ -311,8 +323,8 @@ Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, 
 
 ##### 5.4 Prod & qualité
 - [ ] Script SQL livrable
-- [ ] Pint + filet de tests Feature restants
-- [ ] HTTPS Certbot · supervisor queues · backups MariaDB / fichiers
+- [x] Filet de tests Feature + **coverage lignes ≥ 80 %** (`./scripts/test_backend_coverage.sh` / `composer test:coverage`)
+- [ ] Pint + HTTPS Certbot · supervisor queues · backups MariaDB / fichiers
 
 ---
 
@@ -334,8 +346,33 @@ Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, 
 - [ ] Upload (drag & drop), liste / détail, édition métadonnées, suppression
 - [ ] Chat Q&A : réponse Markdown + **sources** ; cas « pas d’info »
 - [ ] Indicateur de statut d’analyse ; empty states / toasts
-- [ ] Quota / achat crédits / factures branchés à l’UI
 - [ ] Espace admin (comptes, docs, stats, coûts)
+
+#### Crédits, paiements & Stripe (API backend **prête** — UI à faire)
+
+> Contrats : [`docs/api-contract.md`](docs/api-contract.md). OpenAPI : `/docs/api.json`.
+
+##### Boutique & solde
+- [x] Afficher le solde `GET /api/credits` (+ ledger) ; badge nav
+- [x] UX chat : solde insuffisant → **HTTP 402** « Crédits insuffisants. » + CTA boutique
+- [x] Page boutique : `GET /api/credits/products`
+  - [x] Distinguer **unité** (`credits_unit`) vs **packs** (`credits_pack`)
+  - [x] Afficher HT, TVA, TTC, €/crédit (`price_per_credit_ht_cents`)
+
+##### Checkout Stripe
+- [x] Achat : `POST /api/credits/checkout` `{ product_id }` → `window.location = checkout_url`
+- [x] Stocker `payment_id` / `session_id` (sessionStorage) pour cancel / retour
+- [x] Retour `?checkout=success|cancel|failed` (`STRIPE_SUCCESS_PATH` / `STRIPE_CANCEL_PATH`)
+  - [x] Success : bannière + refresh solde / ledger (+ lien factures)
+  - [x] Cancel query : message neutre (pas de crédit)
+- [x] Abandon panier explicite : `POST /api/credits/payments/{payment_id}/cancel` → statut `failed`
+- [x] Fallback dev sans clés Stripe : « Achat simulé » → `POST /api/credits/purchase-simulated`
+
+##### Factures & suite UX
+- [x] Historique : `GET /api/invoices` + download PDF/XML
+- [x] Afficher facture `credited` après remboursement / litige (solde déjà reversé côté API)
+- [x] Message UX si paiement refusé (`?checkout=failed` / cancel)
+- [x] `STRIPE_PUBLISHABLE_KEY` optionnel (Checkout redirect n’impose pas Stripe.js)
 
 #### Qualité
 - [ ] A11y de base + responsive
@@ -370,8 +407,8 @@ Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, 
 | H0 → H1 | Cadrer | Git, HTTPS, comptes test, schéma SQL, 1er appel embed + LLM |
 | H1 → H5 | Relier | Login + upload TXT + chat + sources dans le navigateur |
 | H5 → H9 | Isoler | ACL, PDF/DOCX, filtre owner, coûts / timeouts |
-| H9 → H12 | Compléter | Crédits, factures, admin, API Bearer |
-| H12 → H15 | Livrer | Install fraîche, corpus ≥ 20 docs, démo RAG + cas d’échec |
+| H9 → H12 | Compléter | Crédits, factures, admin, API Bearer ; boutique packs + Stripe Checkout |
+| H12 → H15 | Livrer | Install fraîche, corpus ≥ 20 docs, démo RAG + cas d’échec ; démo paiement Sandbox |
 
 À chaque jalon : merge, test sur la **même** version, preuve tirée de l’application. Relecture à deux avant merge (surtout code assisté par IA).
 
@@ -385,4 +422,18 @@ Les deux scripts sont indépendants (`setup_backend` ne touche pas au frontend, 
 - [ ] Guide utilisateur
 - [ ] Démo fonctionnelle + présentation architecture + explication RAG
 
-**Bonus possibles :** 2FA, ANN MariaDB, recherche hybride, reranking, OCR, multi-entreprises, partage, Swagger (déjà amorcé), Docker, tests auto, Stripe Sandbox.
+**Bonus possibles :** 2FA, ANN MariaDB, recherche hybride, reranking, OCR, multi-entreprises, partage, Swagger (déjà amorcé), Docker, tests auto.
+
+### Paiements & Stripe — état
+
+| Couche | État | Détail |
+|--------|------|--------|
+| Backend catalogue | **Fait** | Unité + 5 packs, pricing HT dégressif, seed + OpenAPI |
+| Backend Stripe MVP | **Fait** | Checkout + webhook `completed`/`expired` ; crédits + facture au `captured` |
+| Backend Stripe suite | **Fait** | `payment_failed`, refund/dispute reverse, `POST .../payments/{id}/cancel` |
+| Backend simulé | **Fait** | `purchase-simulated` pour CI / sans clés |
+| Frontend boutique MVP | **Fait** | UI packs/unité, redirect Checkout, retour success/cancel, factures |
+| Frontend Stripe suite | **Fait** | UX échec (`failed`/`cancel`), statut facture `credited`, abandon panier |
+| Ops local | **Fait** | `docker compose up` + variables `STRIPE_*` dans [`.env.example`](.env.example) |
+
+Référence contrats : [`docs/api-contract.md`](docs/api-contract.md) (crédits / checkout / webhooks / factures).

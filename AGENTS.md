@@ -13,22 +13,24 @@ L’IA ne répond qu’à partir des documents du **propriétaire** authentifié
 | Pôle | Owner | Arbres autorisés | Hors périmètre |
 |------|--------|------------------|----------------|
 | Frontend | Karen KASSAB | `frontend/` | `backend/` (sauf typage OpenAPI consommé) |
-| Backend | Benjamin DUSUNCELI | `backend/`, `scripts/`, Apache — **profondeur** (Auth→Docs→RAG→Chat) avant largeur (crédits/admin) | UX React, prompts LLM métier |
+| Backend | Benjamin DUSUNCELI | `backend/`, `scripts/`, `docker/` — **profondeur** (Auth→Docs→RAG→Chat) avant largeur (crédits/admin) | UX React, prompts LLM métier |
 | IA / RAG | Mohdammed TELLI | services embeddings/LLM, chunking, retrieval | schéma SQL sans accord Backend |
 
-Changements **transverses** (auth, ACL, contrat API, `.env.example`) : accord des pôles concernés **avant** merge.
+Changements **transverses** (auth, ACL, contrat API, `.env.example`, Compose) : accord des pôles concernés **avant** merge.
 
 ## Stack (versions = dépôt)
 
 | Couche | Choix |
 |--------|--------|
-| Infra | Debian 13, Apache 2, MariaDB, HTTPS |
+| Runtime | **Docker Compose** (local + VPS Debian) |
+| Infra | Apache 2, PHP-FPM 8.4, MariaDB ≥ 11.7, HTTPS (Certbot) — dans les conteneurs |
 | API | Laravel (API-only), Sanctum Bearer, Scramble OpenAPI |
 | SPA | React + Vite + TypeScript |
 | Vecteurs | MariaDB VECTOR (préféré) |
 | LLM / Embed | **fournisseurs séparés** (`LLM_*` ≠ `EMBED_*` dans `.env`) |
+| Deploy | branche `production` → GitHub Actions SSH |
 
-Secrets : un seul `.env` à la racine (gitignore). Modèle : [`.env.example`](.env.example). Laravel et Vite le lisent directement (pas de `backend/.env` / `frontend/.env`).
+Secrets : un seul `.env` à la racine (gitignore). Modèle : [`.env.example`](.env.example). Laravel et Vite le lisent directement (pas de `backend/.env` / `frontend/.env`). En Docker : `DB_HOST=db`.
 
 ## Règles non négociables
 
@@ -42,26 +44,28 @@ Secrets : un seul `.env` à la racine (gitignore). Modèle : [`.env.example`](.e
 ## Commandes usuelles
 
 ```bash
-cp .env.example .env          # puis éditer (DB_PASSWORD, LLM_*, EMBED_*)
-./scripts/setup_backend.sh    # API locale / Arch|Debian
-./scripts/setup_frontend.sh   # SPA
+cp .env.example .env          # puis éditer (LLM_*, EMBED_* si AI_DRIVER=http ; DB_PASSWORD=root en local)
+docker compose up --build     # API + SPA Vite + MariaDB + queue (+ override local)
 
-# Backend
-cd backend && php artisan serve          # :8000
-cd backend && php artisan test
-cd backend && vendor/bin/pint --dirty
+# Backend (dans Compose)
+docker compose exec app php artisan test
+./scripts/test_backend_coverage.sh
+docker compose exec app vendor/bin/pint --dirty
 
-# Frontend
-cd frontend && npm run dev               # :5173
+# Frontend (hors image, ou service frontend)
 cd frontend && npm run lint && npm run format
 cd frontend && npm run build
+
+# Prod VPS
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+./scripts/docker_certbot_init.sh
 ```
 
-| Service | URL |
-|---------|-----|
-| Health | `GET /api/health` |
-| OpenAPI UI | `/docs/api` |
-| OpenAPI JSON | `/docs/api.json` |
+| Service | URL (local) |
+|---------|-------------|
+| Health | `GET http://localhost/api/health` |
+| OpenAPI UI | `http://localhost/docs/api` |
+| SPA Vite | `http://localhost:5173` |
 
 ## Documentation détaillée
 
@@ -71,6 +75,7 @@ cd frontend && npm run build
 | [`docs/api-contract.md`](docs/api-contract.md) | Endpoints + schémas (référence multi-agents) |
 | [`docs/decisions.md`](docs/decisions.md) | Décisions et raisons (ADR courts) |
 | [`README.md`](README.md) | Install, jalons, livrables EPITA |
+| [`docs/deploy-debian-vps.md`](docs/deploy-debian-vps.md) | Docker prod VPS + GitHub Actions + Certbot |
 
 Compléments locaux (générés / outillage) :
 
@@ -80,7 +85,7 @@ Compléments locaux (générés / outillage) :
 ## Conventions
 
 - **Commits** : messages courts, focus *pourquoi* ; un sujet = un commit logique.
-- **Branches** : travail par pôle / feature ; relecture à deux avant merge (surtout code assisté).
+- **Branches** : travail par pôle / feature ; **`production`** = déploiement auto VPS ; relecture à deux avant merge (surtout code assisté).
 - **Nommage** : Laravel idiomatique (`snake_case` DB, `camelCase` JSON API si déjà établi — suivre `api-contract.md`).
 - **Lint** : Pint (PHP) ; OxLint + Prettier (front). Pas de formatage hors outil du pôle.
 - **Erreurs API** : JSON stable (`message`, `errors` validation) ; **aucun** détail technique IA/DB exposé au client.
@@ -91,4 +96,5 @@ Compléments locaux (générés / outillage) :
 - [ ] `docs/api-contract.md` à jour si surface HTTP / JSON touchée
 - [ ] ACL propriétaire préservée sur documents / chunks / chat
 - [ ] Pas de secret introduit ; `.env.example` mis à jour si nouvelle variable
+- [ ] Coverage backend lignes ≥ 80 % (`./scripts/test_backend_coverage.sh`) si code `backend/` touché
 - [ ] Décision contraire à une ADR ? → documenter ou demander, ne pas contourner

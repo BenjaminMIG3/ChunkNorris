@@ -102,6 +102,32 @@ Réponse `200` : `User`.
 Body : `{ "current_password", "password", "password_confirmation" }`  
 Réponse `200` : `{ "message": "Mot de passe mis à jour." }`
 
+#### `GET /api/user/billing-profile` — Bearer
+
+Profil de facturation **acheteur** (mentions client sur les factures).  
+Si aucune ligne `user_billing_profiles` : valeurs par défaut dérivées du compte (`legal_name` = `name`, `email`, `country` = `FR`).  
+Réponse `200` :
+
+```json
+{
+  "legal_name": "PME Exemple",
+  "email": "facturation@exemple.fr",
+  "address_line": "10 rue de la Paix",
+  "city": "Lyon",
+  "postal_code": "69001",
+  "country": "FR",
+  "vat_number": "FR12345678901"
+}
+```
+
+`stripe_customer_id` n’est jamais exposé.
+
+#### `PUT /api/user/billing-profile` — Bearer
+
+Body : `{ "legal_name", "email", "address_line"?, "city"?, "postal_code"?, "country", "vat_number"? }`  
+`country` : code ISO 2 lettres (ex. `FR`). Upsert atomique owner-scoped.  
+Réponse `200` : même schéma que le `GET`.
+
 #### `POST /api/forgot-password` — public
 
 Body : `{ "email" }`  
@@ -115,8 +141,11 @@ Lien e-mail : `{FRONTEND_URL}/reset-password?token=…&email=…` (la SPA appell
 
 #### `GET /api/email/verify/{id}/{hash}` — public, URL signée
 
-Réponse `200` : `{ "message": "Adresse e-mail vérifiée." }`  
-Déjà vérifié : `200` idempotent. Signature invalide / expirée : `403`.
+Query : `expires`, `signature` (middleware `signed`).  
+- Client JSON (`Accept: application/json`) : `200` `{ "message": "Adresse e-mail vérifiée." }` (idempotent si déjà vérifié). Signature invalide / expirée : `403`.
+- Navigateur (lien e-mail) : redirection `302` vers `{FRONTEND_URL}/verify-email/{id}/{hash}?expires=…&signature=…` (page SPA qui rappelle cette API en JSON).
+
+Lien dans l’e-mail : `{FRONTEND_URL}/verify-email/{id}/{hash}?expires=…&signature=…`.
 
 #### `POST /api/email/verification-notification` — Bearer
 
@@ -187,10 +216,25 @@ Débite 1 crédit. Solde insuffisant → `402`. IA indispo → `503` (message UX
 | Méthode | Chemin | Notes |
 |---------|--------|--------|
 | `GET` | `/api/credits` | `{ credit_balance, ledger[] }` |
-| `GET` | `/api/credits/products` | packs actifs |
+| `GET` | `/api/credits/products` | catalogue actif (unité + packs) : `type`=`credits_unit`\|`credits_pack`, HT/TVA/TTC, `price_per_credit_ht_cents` |
+| `POST` | `/api/credits/checkout` | `{ product_id }` → session Stripe Checkout (`pending`) ; solde **après** webhook `captured` |
+| `POST` | `/api/credits/payments/{payment}/cancel` | annule un paiement `pending` (expire session Stripe) → `failed` / `user_cancelled` |
+| `POST` | `/api/credits/payments/{payment}/confirm` | repli UX : lit la session Stripe ; si `paid` → crédits + facture (idempotent) |
 | `POST` | `/api/credits/purchase-simulated` | `{ product_id }` → `purchase` + `payment` (captured) + `invoice` + ledger |
 
-Réponse achat `201` : `{ message, credit_balance, purchase_id, payment_id, invoice: { id, number, amount_ttc_cents } }`.
+Réponse checkout `201` : `{ checkout_url, purchase_id, payment_id, session_id }`.  
+Stripe non configuré → `503` message UX stable.  
+Cancel `200` : `{ message, payment_id, purchase_id, status }` ; hors owner → `403` ; non pending → `422`.  
+Confirm `200` : `{ status, payment_id, purchase_id, credit_balance, invoice|null }` (`status`=`pending`\|`captured`\|…) ; hors owner → `403`.  
+Réponse achat simulé `201` : `{ message, credit_balance, purchase_id, payment_id, invoice: { id, number, amount_ttc_cents } }`.
+
+### Webhooks — public
+
+| Méthode | Chemin | Notes |
+|---------|--------|--------|
+| `POST` | `/api/webhooks/stripe` | raw body + header `Stripe-Signature` ; `{ received: true }` ; idempotent via `payment_webhook_events` |
+
+Événements traités : `checkout.session.completed` (paid → crédits + facture), `checkout.session.expired` / `payment_intent.payment_failed` (pending → `failed`), `charge.refunded` (reverse ledger + facture `credited`), `charge.dispute.created` (idem reverse, statut `disputed`).
 
 À l’inscription : bonus `SIGNUP_BONUS_CREDITS` (défaut 20) via ledger `signup_bonus`.
 
@@ -198,10 +242,11 @@ Réponse achat `201` : `{ message, credit_balance, purchase_id, payment_id, invo
 
 | Méthode | Chemin | Notes |
 |---------|--------|--------|
-| `GET` | `/api/invoices` | liste owner (`data[]`) |
+| `GET` | `/api/invoices` | liste owner (`data[]`) ; query `status`=`issued`\|`paid`\|`credited`\|`cancelled`, `q` recherche libellé/n° |
 | `GET` | `/api/invoices/{id}/pdf` | download PDF (snapshot) |
 | `GET` | `/api/invoices/{id}/xml` | download XML profil Factur-X (snapshot simplifié) |
 
+Chaque item : `number`, `status`, `status_label`, `label` (produit), `description` (libellé clair), `credits`, `payment_method_label`, `payment_provider`, montants HT/TVA/TTC, `issued_at`.  
 Hors owner → `403`. PDF/XML stockés sous `storage/app/private/invoices/{user_id}/`.
 
 ### Admin — Bearer + rôle `admin`
@@ -215,21 +260,27 @@ Hors owner → `403`. PDF/XML stockés sous `storage/app/private/invoices/{user_
 
 ### Audit & usage IA (serveur)
 
-Écritures `audit_logs` : `auth.login`, `document.upload`, `document.delete`, `chat.query`, `credits.purchase_simulated`, `admin.user.disable`, `admin.user.delete`.  
+Écritures `audit_logs` : `auth.login`, `document.upload`, `document.delete`, `chat.query`, `credits.purchase_simulated`, `credits.purchase_stripe`, `credits.checkout_cancelled`, `credits.refund_stripe`, `credits.chargeback_stripe`, `admin.user.disable`, `admin.user.delete`.  
 Écritures `ai_usage` : `ingest` (job document), `generate` (chat).
 
 ---
 
 ## Contrat Laravel ↔ service IA (interne)
 
-Indépendant du HTTP public si le RAG est un service dédié. Schémas cibles à aligner avec le pôle IA :
+Orchestration **backend** (`DocumentIngestOrchestrator`, `ChatRagOrchestrator`) ; le pôle IA branche les ports PHP (ou `AI_DRIVER=http` OpenAI-compatible).
 
-| Opération | Entrée (concept) | Sortie (concept) |
-|-----------|------------------|------------------|
-| `embed` | texte(s) | vecteur(s) dim = `EMBED_DIM` |
-| `ingest` | `document_id`, texte / chemin | statut job |
-| `search` | `user_id`, query embed, `top_k` | chunks + scores |
-| `generate` | question + passages | texte + mapping sources |
-| `health` | — | ok / dépendances |
+| Port PHP | Rôle | Défaut |
+|----------|------|--------|
+| `DocumentTextExtractor` | extract fichier → texte | Fake (CI) / TXT natif (`http`) ; **PDF/DOCX = IA** |
+| `TextChunker` | texte → chunks | `OverlappingTextChunker` (`CHUNK_SIZE` / `CHUNK_OVERLAP`) |
+| `EmbeddingProvider` | textes → vecteurs `EMBED_DIM` | Fake / `OpenAiCompatibleEmbeddingProvider` |
+| `LlmClient` | question + passages → réponse | Fake / `OpenAiCompatibleLlmClient` |
 
+| Opération orchestrée | Flux |
+|----------------------|------|
+| ingest (job) | extract → chunk → embed → store (`user_id` + `document_id`) |
+| search | embed question → top-K owner + docs `ready` (MariaDB `VEC_DISTANCE_COSINE` / cosine PHP en tests) |
+| generate | passages retenus **uniquement** → LLM ; sinon « information introuvable… » |
+
+Config : `AI_DRIVER=fake|http`, `EMBED_*`, `LLM_*`, `RAG_TOP_K`, `RAG_MIN_SCORE`.  
 Aucun agent front ne consomme ce contrat interne directement.

@@ -42,9 +42,6 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# Générés par setup_backend.sh
-scripts/apache/chunknorris.conf
-
 # IDEs & OS
 /.fleet
 /.idea

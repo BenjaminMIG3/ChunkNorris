@@ -73,11 +73,17 @@
 
 - **Décision** : un unique `.env` / `.env.example` à la racine du dépôt ; pas de `backend/.env` ni `frontend/.env`.
 - **Pourquoi** : une source de vérité pour l’équipe ; évite la dérive entre sync scripts et fichiers enfants.
-- **Conséquence** : Laravel `useEnvironmentPath` (repo root) ; Vite `envDir` racine ; scripts setup n’écrivent que `/.env`.
+- **Conséquence** : Laravel `useEnvironmentPath` (repo root) ; Vite `envDir` racine ; Compose monte `/.env` dans les conteneurs.
 
-## ADR-013 — Fournisseurs IA : Cohere (embeddings) + Scaleway (LLM), Gemini en secours LLM
+## ADR-013 — Runtime Docker Compose + deploy `production`
 
-- **Statut** : **proposé** (14/12/2026, pôle IA) — passe à *accepté* après les tests « 1 vecteur + 1 réponse » et accord Backend (dimension → schéma SQL).
+- **Décision** : local et VPS Debian démarrent via Docker Compose (Apache, PHP-FPM, MariaDB VECTOR, queue, SPA). Les scripts host `setup_*.sh` / `dev_all.sh` sont abandonnés. La prod se déploie par push sur la branche `production` (GitHub Actions SSH).
+- **Pourquoi** : un seul chemin d’init sur Windows / Debian ; reproductibilité ; plus de dérive Apache/PHP/Supervisor hôtes.
+- **Conséquence** : `DB_HOST=db` ; docs deploy = Compose + Certbot conteneur ; secrets Actions `PROD_*` ; pas de PHP/MariaDB host requis pour faire tourner l’app.
+
+## ADR-014 — Fournisseurs IA : Cohere (embeddings) + Scaleway (LLM), Gemini en secours LLM
+
+- **Statut** : **proposé** (14/12/2026, pôle IA ; mis à jour le 17/12/2026) — passe à *accepté* après le test « 1 réponse » Scaleway, le choix final du modèle d'embeddings et l'accord Backend (dimension → schéma SQL).
 - **Décision** :
   - `EMBED_PROVIDER` = **Cohere** — modèle **multilingue** (corpus FR), `input_type` distinct documents / requêtes.
   - `LLM_PROVIDER` = **Scaleway** (API compatible OpenAI).
@@ -85,19 +91,37 @@
 - **Pourquoi** :
   - Fournisseurs recommandés par l'enseignant (offres gratuites : Cohere 1 000 appels/mois, Scaleway 1 M tokens offerts).
   - Quotas exploités au mieux : Cohere compte des **appels** et vectorise par lots (indexation = peu d'appels) ; la génération consomme surtout des **tokens** (prompt = top-K chunks) → crédit Scaleway.
-  - Deux clients seulement à implémenter : un client embeddings Cohere + un client génération « compatible OpenAI » qui couvre Scaleway, Gemini, OpenRouter, Mistral, Ollama.
+  - Deux clients seulement : un client embeddings Cohere + le client génération « compatible OpenAI » (`OpenAiCompatibleLlmClient`, déjà livré) qui couvre Scaleway, Gemini, OpenRouter, Mistral, Ollama.
   - Démontre l'exigence « changer de fournisseur sans modifier le code métier ».
 - **Alternatives écartées** :
   - Tout Cohere : un seul quota d'appels consommé deux fois par question (embed + chat) → épuisement rapide en dev.
-  - Tout Scaleway : un seul client, plus simple ; **repli** si le planning se resserre.
+  - Tout Scaleway : un seul client, plus simple, et compatible tel quel avec `OpenAiCompatibleEmbeddingProvider` ; **repli** si le planning se resserre.
   - Scaleway embeddings + Cohere LLM : gaspille le quota d'appels Cohere à chaque question.
+- **Résultats des tests Cohere (17/12/2026, Postman)** :
+  - Endpoint natif `POST https://api.cohere.com/v2/embed`, auth `Bearer`. Corps : `model`, `texts` (tableau → **un vecteur par texte**), `input_type`, `embedding_types: ["float"]`.
+  - Réponse : vecteurs dans `embeddings.float[i]` (même ordre que `texts`) ; tokens dans **`meta.billed_units.input_tokens`** (4 tokens pour « bonjour » + « bonne journée »).
+  - Le jeu de champs de `meta.billed_units` varie selon le modèle (`image_tokens` présent avec `embed-v5.0-fast`, absent avec `embed-multilingual-light-v3.0`) → le parsing ne doit lire que `input_tokens`.
+  - Piège : le format `inputs[].content[]` (multimodal) fusionne les textes d'un même élément en **un seul** vecteur → utiliser `texts`.
+  - Modèles candidats :
+
+    | Modèle | Dimension | Multilingue | Testé |
+    |---|---|---|---|
+    | `embed-multilingual-light-v3.0` | 384 (doc Cohere, à mesurer) | oui | oui |
+    | `embed-multilingual-v3.0` | 1024 (doc Cohere) | oui | non |
+    | `embed-v5.0-fast` | à mesurer | à confirmer | oui |
+
 - **Conséquence** :
   - **Le modèle d'embeddings est structurant** : en changer impose de re-vectoriser tous les chunks et de migrer la colonne `VECTOR(EMBED_DIM)`. Aucun secours possible côté embeddings.
+  - **L'API Cohere native n'est pas au format OpenAI** (`texts` / `embeddings.float` au lieu de `input` / `data[].embedding`) : `OpenAiCompatibleEmbeddingProvider` ne peut pas l'appeler. Le pôle IA livre un `CohereEmbeddingProvider` implémentant le contrat `EmbeddingProvider`, sélectionné par `EMBED_PROVIDER=cohere`.
+  - Le contrat `EmbeddingProvider::embed(array $texts)` ne distingue pas documents et requêtes : pour exploiter `input_type` (`search_document` à l'ingestion, `search_query` à la question), le contrat doit évoluer → **accord Backend requis**.
+  - Convention d'URL du dépôt : `EMBED_API_URL` = URL de **base**, le client ajoute le chemin (cf. `OpenAiCompatibleEmbeddingProvider`) → pour Cohere, `EMBED_API_URL=https://api.cohere.com`, le client ajoute `/v2/embed`.
   - Les formats de réponse diffèrent (usage tokens, erreurs) → normalisation dans la couche provider (suivi des coûts, §12 du sujet ; erreurs, ADR-008).
-  - `.env.example` à compléter (valeurs `*_PROVIDER`, `*_MODEL`, `EMBED_DIM`) une fois les tests validés — changement transverse, accord des pôles.
+  - `.env.example` (actuellement `EMBED_PROVIDER=openai_compatible`, `EMBED_DIM=1536`) à mettre à jour une fois le modèle choisi — changement transverse, accord des pôles.
 - **À vérifier avant acceptation** :
-  - [ ] Nom exact et dimension du modèle d'embeddings multilingue Cohere.
+  - [x] Endpoint, corps de requête et emplacement des tokens Cohere.
+  - [ ] Choix final du modèle d'embeddings et dimension **mesurée** (`embeddings.float[0].length`).
+  - [ ] Format d'erreur Cohere (clé invalide : code HTTP + corps).
   - [ ] Limites de la clé d'essai Cohere (débit/minute, conditions d'usage).
-  - [ ] Scaleway : carte bancaire requise ? comportement à l'épuisement du crédit ; modèles de chat disponibles.
+  - [ ] Scaleway : test « 1 réponse », emplacement des tokens, format d'erreur ; carte bancaire requise ? comportement à l'épuisement du crédit.
   - [ ] Gemini : compatibilité OpenAI effective ; conditions d'usage des données sur l'offre gratuite.
-  - [ ] Emplacement des tokens consommés et format d'erreur dans chaque réponse API.
+  - [ ] Accord Backend sur l'évolution du contrat `EmbeddingProvider` (type d'entrée document / requête).

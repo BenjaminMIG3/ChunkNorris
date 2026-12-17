@@ -1,0 +1,56 @@
+# Production — usage :
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# (n’inclut PAS docker-compose.override.yml)
+
+services:
+  app:
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+    volumes:
+      - app_storage:/var/www/backend/storage
+      - ./.env:/var/www/.env
+
+  queue:
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+    volumes:
+      - app_storage:/var/www/backend/storage
+      - ./.env:/var/www/.env
+
+  apache:
+    build:
+      context: .
+      dockerfile: docker/apache/Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-https://benjamin.dusunceli.13h37.io}
+        VITE_APP_NAME: ${VITE_APP_NAME:-ChunkNorris}
+    environment:
+      SERVER_NAME: ${SERVER_NAME:-benjamin.dusunceli.13h37.io}
+      PHP_FPM_HOST: app
+    # 80/443 hôte souvent déjà pris (nginx multi-sites) → ports dédiés ChunkNorris
+    ports:
+      - "8080:80"
+      - "8443:443"
+    volumes:
+      - certbot_www:/var/www/certbot
+      - certbot_certs:/etc/letsencrypt
+
+  certbot:
+    image: certbot/certbot:latest
+    volumes:
+      - certbot_www:/var/www/certbot
+      - certbot_certs:/etc/letsencrypt
+    # Renouvellement périodique ; le premier certificat se fait au bootstrap (voir docs)
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        trap exit TERM
+        while :; do
+          certbot renew --webroot -w /var/www/certbot --quiet || true
+          sleep 12h
+        done
+    networks:
+      - chunknorris

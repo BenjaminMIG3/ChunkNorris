@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
-use App\Contracts\ChatRagClient;
-use App\Contracts\DocumentIngestClient;
-use App\Services\Ai\FakeChatRagClient;
-use App\Services\Ai\FakeDocumentIngestClient;
+use App\Contracts\StripeBillingClient;
+use App\Services\Stripe\StripeSdkBillingClient;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Listeners\SendEmailVerificationNotification;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -25,8 +23,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->bind(DocumentIngestClient::class, FakeDocumentIngestClient::class);
-        $this->app->bind(ChatRagClient::class, FakeChatRagClient::class);
+        $this->app->singleton(StripeBillingClient::class, StripeSdkBillingClient::class);
     }
 
     public function boot(): void
@@ -42,7 +39,8 @@ class AppServiceProvider extends ServiceProvider
         });
 
         VerifyEmail::createUrlUsing(static function (object $notifiable): string {
-            return URL::temporarySignedRoute(
+            // Signature calculée sur l’URL API ; le lien e-mail ouvre la SPA qui rappelle l’API.
+            $apiUrl = URL::temporarySignedRoute(
                 'verification.verify',
                 now()->addMinutes(60),
                 [
@@ -50,6 +48,12 @@ class AppServiceProvider extends ServiceProvider
                     'hash' => sha1($notifiable->getEmailForVerification()),
                 ]
             );
+
+            $parts = parse_url($apiUrl);
+            $path = (string) preg_replace('#^/api/email/verify/#', '/verify-email/', $parts['path'] ?? '');
+            $frontend = rtrim((string) env('FRONTEND_URL', env('APP_URL', 'http://localhost:5173')), '/');
+
+            return $frontend.$path.(isset($parts['query']) ? '?'.$parts['query'] : '');
         });
 
         ResetPassword::createUrlUsing(static function (object $notifiable, string $token): string {
