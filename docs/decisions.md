@@ -108,7 +108,7 @@
     |---|---|---|---|
     | `embed-multilingual-light-v3.0` | **384** (mesuré) | oui | oui |
     | `embed-multilingual-v3.0` | **1024** (mesuré) | oui | oui |
-    | `embed-v5.0-fast` | à mesurer | à confirmer | oui |
+    | `embed-v5.0-fast` | 256 à 2048, réglable (2048 par défaut, selon la doc ; à mesurer) | oui, 100+ langues dont le FR (doc Cohere) | oui |
 
 - **Conséquence** :
   - **Le modèle d'embeddings est structurant** : en changer impose de re-vectoriser tous les chunks et de migrer la colonne `VECTOR(EMBED_DIM)`. Aucun secours possible côté embeddings.
