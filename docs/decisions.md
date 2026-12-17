@@ -85,7 +85,7 @@
 
 - **Statut** : **proposé** (14/12/2026, pôle IA ; mis à jour le 17/12/2026) — passe à *accepté* après le test « 1 réponse » Scaleway, le choix final du modèle d'embeddings et l'accord Backend (dimension → schéma SQL).
 - **Décision** :
-  - `EMBED_PROVIDER` = **Cohere** — modèle **multilingue** (corpus FR), `input_type` distinct documents / requêtes.
+  - `EMBED_PROVIDER` = **Cohere** — modèle **`embed-v5.0-fast`** en **1024 dimensions** (`output_dimension: 1024`), multilingue (corpus FR), `input_type` distinct documents / requêtes.
   - `LLM_PROVIDER` = **Scaleway** (API compatible OpenAI).
   - **Gemini** = fournisseur LLM de secours, activé uniquement via `.env` (point d'accès compatible OpenAI, à confirmer).
 - **Pourquoi** :
@@ -108,19 +108,23 @@
     |---|---|---|---|
     | `embed-multilingual-light-v3.0` | **384** (mesuré) | oui | oui |
     | `embed-multilingual-v3.0` | **1024** (mesuré) | oui | oui |
-    | `embed-v5.0-fast` | 256 à 2048, réglable (2048 par défaut, selon la doc ; à mesurer) | oui, 100+ langues dont le FR (doc Cohere) | oui |
+    | **`embed-v5.0-fast`** (retenu) | 256 à 2048, réglable — **1024 mesuré** avec `output_dimension: 1024` (2048 par défaut) | oui, 100+ langues dont le FR (doc Cohere) | oui |
 
+- **Pourquoi ce modèle et cette dimension** :
+  - v5 = génération la plus récente (oct. 2026), multilingue ; modèle « Matryoshka » : réduire la dimension perd peu de qualité.
+  - 1024 = compromis standard : 2048 double stockage et calcul pour un gain marginal ; 256/512 n'ont d'intérêt qu'à des millions de chunks (corpus de démo ≈ quelques centaines).
 - **Conséquence** :
   - **Le modèle d'embeddings est structurant** : en changer impose de re-vectoriser tous les chunks et de migrer la colonne `VECTOR(EMBED_DIM)`. Aucun secours possible côté embeddings.
   - **L'API Cohere native n'est pas au format OpenAI** (`texts` / `embeddings.float` au lieu de `input` / `data[].embedding`) : `OpenAiCompatibleEmbeddingProvider` ne peut pas l'appeler. Le pôle IA livre un `CohereEmbeddingProvider` implémentant le contrat `EmbeddingProvider`, sélectionné par `EMBED_PROVIDER=cohere`.
   - Le contrat `EmbeddingProvider::embed(array $texts)` ne distingue pas documents et requêtes : pour exploiter `input_type` (`search_document` à l'ingestion, `search_query` à la question), le contrat doit évoluer → **accord Backend requis**.
   - Convention d'URL du dépôt : `EMBED_API_URL` = URL de **base**, le client ajoute le chemin (cf. `OpenAiCompatibleEmbeddingProvider`) → pour Cohere, `EMBED_API_URL=https://api.cohere.com`, le client ajoute `/v2/embed`.
+  - Le `CohereEmbeddingProvider` doit **toujours** envoyer `output_dimension` = `EMBED_DIM` : sans ce paramètre, l'API renvoie 2048 valeurs, refusées par la colonne `VECTOR(1024)`.
   - Les formats de réponse diffèrent (usage tokens, erreurs) → normalisation dans la couche provider (suivi des coûts, §12 du sujet ; erreurs, ADR-008).
   - `.env.example` (actuellement `EMBED_PROVIDER=openai_compatible`, `EMBED_DIM=1536`) à mettre à jour une fois le modèle choisi — changement transverse, accord des pôles.
 - **À vérifier avant acceptation** :
   - [x] Endpoint, corps de requête et emplacement des tokens Cohere.
   - [x] Dimensions mesurées (script Postman `embeddings.float[0].length`) : light v3 = 384, v3 = 1024 ; `embed-v5.0-fast` restant.
-  - [ ] Choix final du modèle d'embeddings (→ `EMBED_MODEL`, `EMBED_DIM`).
+  - [x] Choix du modèle : `embed-v5.0-fast`, 1024 dimensions (`EMBED_MODEL=embed-v5.0-fast`, `EMBED_DIM=1024`).
   - [ ] Format d'erreur Cohere (clé invalide : code HTTP + corps).
   - [ ] Limites de la clé d'essai Cohere (débit/minute, conditions d'usage).
   - [ ] Scaleway : test « 1 réponse », emplacement des tokens, format d'erreur ; carte bancaire requise ? comportement à l'épuisement du crédit.
