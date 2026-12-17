@@ -101,6 +101,10 @@
   - Endpoint natif `POST https://api.cohere.com/v2/embed`, auth `Bearer`. Corps : `model`, `texts` (tableau → **un vecteur par texte**), `input_type`, `embedding_types: ["float"]`.
   - Réponse : vecteurs dans `embeddings.float[i]` (même ordre que `texts`) ; tokens dans **`meta.billed_units.input_tokens`** (4 tokens pour « bonjour » + « bonne journée »).
   - Le jeu de champs de `meta.billed_units` varie selon le modèle (`image_tokens` présent avec `embed-v5.0-fast`, absent avec `embed-multilingual-light-v3.0`) → le parsing ne doit lire que `input_tokens`.
+  - Erreurs : corps JSON `{ "id", "message" }`, message destiné au développeur (jamais affiché à l'utilisateur, ADR-008).
+    - Clé API invalide → **`401 Unauthorized`**, `message` = « Incorrect API key provided… » (clé masquée) → erreur de **configuration**.
+    - Champ inconnu dans le corps (ex. `text` au lieu de `texts`) → `message` = « unknown field… » (code HTTP non relevé, a priori `400`) → **bug** côté client.
+    - Le corps est validé **avant** l'authentification : une requête mal formée masque une clé invalide.
   - Piège : le format `inputs[].content[]` (multimodal) fusionne les textes d'un même élément en **un seul** vecteur → utiliser `texts`.
   - Modèles candidats :
 
@@ -125,7 +129,7 @@
   - [x] Endpoint, corps de requête et emplacement des tokens Cohere.
   - [x] Dimensions mesurées (script Postman `embeddings.float[0].length`) : light v3 = 384, v3 = 1024 ; `embed-v5.0-fast` restant.
   - [x] Choix du modèle : `embed-v5.0-fast`, 1024 dimensions (`EMBED_MODEL=embed-v5.0-fast`, `EMBED_DIM=1024`).
-  - [ ] Format d'erreur Cohere (clé invalide : code HTTP + corps).
+  - [x] Format d'erreur Cohere : clé invalide = 401 + `{id, message}` ; corps invalide = « unknown field » (code à confirmer).
   - [ ] Limites de la clé d'essai Cohere (débit/minute, conditions d'usage).
   - [ ] Scaleway : test « 1 réponse », emplacement des tokens, format d'erreur ; carte bancaire requise ? comportement à l'épuisement du crédit.
   - [ ] Gemini : compatibilité OpenAI effective ; conditions d'usage des données sur l'offre gratuite.
