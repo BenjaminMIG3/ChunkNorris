@@ -106,8 +106,8 @@
 
     | Modèle | Dimension | Multilingue | Testé |
     |---|---|---|---|
-    | `embed-multilingual-light-v3.0` | 384 (doc Cohere, à mesurer) | oui | oui |
-    | `embed-multilingual-v3.0` | 1024 (doc Cohere) | oui | non |
+    | `embed-multilingual-light-v3.0` | **384** (mesuré) | oui | oui |
+    | `embed-multilingual-v3.0` | **1024** (mesuré) | oui | oui |
     | `embed-v5.0-fast` | à mesurer | à confirmer | oui |
 
 - **Conséquence** :
@@ -119,7 +119,8 @@
   - `.env.example` (actuellement `EMBED_PROVIDER=openai_compatible`, `EMBED_DIM=1536`) à mettre à jour une fois le modèle choisi — changement transverse, accord des pôles.
 - **À vérifier avant acceptation** :
   - [x] Endpoint, corps de requête et emplacement des tokens Cohere.
-  - [ ] Choix final du modèle d'embeddings et dimension **mesurée** (`embeddings.float[0].length`).
+  - [x] Dimensions mesurées (script Postman `embeddings.float[0].length`) : light v3 = 384, v3 = 1024 ; `embed-v5.0-fast` restant.
+  - [ ] Choix final du modèle d'embeddings (→ `EMBED_MODEL`, `EMBED_DIM`).
   - [ ] Format d'erreur Cohere (clé invalide : code HTTP + corps).
   - [ ] Limites de la clé d'essai Cohere (débit/minute, conditions d'usage).
   - [ ] Scaleway : test « 1 réponse », emplacement des tokens, format d'erreur ; carte bancaire requise ? comportement à l'épuisement du crédit.
