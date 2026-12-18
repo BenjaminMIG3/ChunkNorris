@@ -108,6 +108,10 @@
   flex-wrap: wrap;
   justify-content: space-between;
 }
+.toolbar h2 {
+  flex: none;
+  white-space: nowrap;
+}
 .search {
   flex: 1 1 22rem;
   max-width: 34rem;
