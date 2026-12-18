@@ -1,0 +1,225 @@
+.history {
+  --space: clamp(16px, 2.4vw, 28px);
+  --columns: minmax(0, 1fr) 8rem 9rem 10rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: var(--card);
+  box-shadow: var(--shadow);
+  padding: var(--space);
+  container-type: inline-size;
+}
+.history header {
+  margin-bottom: 18px;
+}
+.history h2,
+.details,
+.formats > div,
+.downloads {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.history h2 svg,
+.empty > svg {
+  color: var(--brand);
+}
+.history h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.filters {
+  margin-bottom: var(--space);
+}
+.filters button {
+  min-height: 50px;
+}
+.empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: clamp(24px, 4vw, 48px) 16px;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 0%, #e6e2ff, transparent 65%), #f7f7ff;
+}
+.empty h3 {
+  color: #30286d;
+  font-size: clamp(19px, 2vw, 24px);
+  letter-spacing: -0.03em;
+}
+.empty p {
+  max-width: 49ch;
+  font-size: 0.95rem;
+}
+.art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 146px;
+  height: 112px;
+  margin-bottom: 6px;
+  background: radial-gradient(circle, #d5ceff 55%, transparent 56%);
+}
+.receipt {
+  width: 76px;
+  height: 98px;
+  padding: 12px;
+  background: white;
+  border-radius: 9px;
+  color: var(--brand);
+  box-shadow: 0 10px 24px #352a8826;
+  transform: rotate(-9deg);
+}
+.receipt::after {
+  content: '';
+  display: block;
+  margin-top: 5px;
+  height: 34px;
+  background: repeating-linear-gradient(#dcd9f8 0 4px, transparent 4px 10px);
+}
+.art span {
+  position: absolute;
+  right: 14px;
+  bottom: 4px;
+  padding: 10px;
+  display: grid;
+  background: linear-gradient(130deg, #7160ed, #392ba9);
+  color: white;
+  border-radius: 15px;
+  box-shadow: var(--elevated);
+  transform: rotate(9deg);
+}
+.columns,
+.row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: var(--columns);
+  gap: 14px;
+  padding: 18px 12px;
+}
+.columns {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.85rem;
+  background: #f5f6fc;
+  padding-block: 12px;
+  border-radius: 10px;
+}
+.columns span:nth-child(n + 3),
+.amount {
+  text-align: right;
+}
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+.row:last-child {
+  padding-bottom: 0;
+}
+.details > svg {
+  background: var(--accent-soft);
+  color: var(--brand);
+  width: 44px;
+  height: 48px;
+  padding: 10px;
+  border-radius: 12px;
+}
+.details p {
+  margin-top: 3px;
+  font-size: 0.875rem;
+}
+.status,
+.formats span {
+  justify-self: start;
+  font-weight: 650;
+  font-size: 0.8125rem;
+  background: var(--accent-soft);
+  color: #4639b4;
+  border-radius: 20px;
+  padding: 5px 10px;
+}
+.status[data-status='paid'] {
+  background: #e4f8ef;
+  color: #087554;
+}
+.status[data-status='credited'] {
+  background: #fff2d6;
+  color: #774100;
+}
+.status[data-status='cancelled'] {
+  background: #ffedef;
+  color: var(--danger);
+}
+.amount {
+  font-variant-numeric: tabular-nums;
+}
+.amount small {
+  display: none;
+}
+.downloads {
+  justify-content: end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.downloads button {
+  padding-inline: 13px;
+}
+.formats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 16px;
+}
+.formats > div {
+  padding: 18px;
+  background: white;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+.formats span {
+  border-radius: 8px;
+  padding: 10px;
+}
+.formats > div:first-child span {
+  background: #fff0f3;
+  color: #a02241;
+}
+@container (max-width: 760px) {
+  .columns {
+    display: none;
+  }
+  .row {
+    grid-template-columns: 1fr auto;
+    padding-inline: 0;
+    border-top: 1px solid var(--line);
+  }
+  .details {
+    grid-column: 1/-1;
+  }
+  .amount small {
+    display: inline;
+  }
+  .downloads {
+    grid-column: 1/-1;
+    justify-content: start;
+  }
+}
+@container (max-width: 460px) {
+  .filters button {
+    width: 100%;
+  }
+  .empty {
+    padding-inline: 12px;
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .downloads > div {
+    flex: 1;
+  }
+  .downloads button {
+    width: 100%;
+  }
+}

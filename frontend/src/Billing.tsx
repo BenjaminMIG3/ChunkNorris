@@ -3,6 +3,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from './services/api';
 import { useSession, useQuery, useAction, date } from './services/hooks';
 import { Feedback, Loading, Download } from './components/Controls';
+import { Icon } from './components/Icon';
+import { ActionLink } from './components/UI';
+import styles from './Invoices.module.css';
 
 type Product = {
   id: number;
@@ -432,17 +435,39 @@ export function Invoices() {
     })();
   const query = useQuery<{ data: InvoiceRow[] }>(path);
 
+  const filtered = Boolean(status || search);
+
+  function resetFilters() {
+    setStatus('');
+    setQ('');
+    setSearch('');
+  }
+
   return (
     <div className="stack">
       <div className="bar spread">
-        <h1>Achats et factures</h1>
-        <Link className="text" to="/credits">
-          Boutique
-        </Link>
+        <div>
+          <h1>Achats et factures</h1>
+          <p className="subtitle">Retrouvez vos achats de crédits et téléchargez vos factures.</p>
+        </div>
+        <ActionLink to="/credits" icon="coins">
+          Boutique de crédits
+        </ActionLink>
       </div>
 
-      <section className="box">
-        <div className="bar filters">
+      <section className={styles.history} aria-labelledby="invoice-history">
+        <header className="bar spread">
+          <h2 id="invoice-history">
+            <Icon name="history" /> Historique des achats
+          </h2>
+          {filtered && (
+            <button className="text" type="button" onClick={resetFilters}>
+              <Icon name="close" size={16} />
+              Réinitialiser les filtres
+            </button>
+          )}
+        </header>
+        <div className={`bar filters ${styles.filters}`}>
           <label>
             Statut{' '}
             <select value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -465,52 +490,97 @@ export function Invoices() {
               }}
             />
           </label>
-          <button className="btn" type="button" onClick={() => setSearch(q.trim())}>
-            Filtrer
+          <button className="btn primary" type="button" onClick={() => setSearch(q.trim())}>
+            <Icon name="search" size={17} /> Filtrer
           </button>
         </div>
-      </section>
 
-      {!query.data ? (
-        <Loading {...query} />
-      ) : (
-        <section className="box">
-          {!query.data.data.length && (
-            <p>
-              Aucune facture pour ces filtres.{' '}
-              <Link className="text" to="/credits">
-                Ouvrir la boutique
-              </Link>
-            </p>
-          )}
-          {query.data.data.map((item) => (
-            <article key={item.id} className="line">
-              <div>
-                <strong>
-                  {item.number} · {money(item.amount_ttc_cents, item.currency)} TTC
-                </strong>
-                <p>{item.description || item.label || 'Achat de crédits'}</p>
+        {!query.data ? (
+          <Loading {...query} />
+        ) : !query.data.data.length ? (
+          <div className={styles.empty}>
+            {filtered ? (
+              <>
+                <Icon name="search" size={36} />
+                <h3>Aucune facture ne correspond à ces filtres</h3>
                 <p>
-                  {date(item.issued_at)}
-                  {' · '}
-                  {item.status_label || invoiceStatus[item.status || ''] || item.status || '—'}
-                  {item.payment_method_label ? ' · ' + item.payment_method_label : ''}
+                  Essayez un autre numéro de facture ou sélectionnez « Tous » dans la liste des
+                  statuts.
                 </p>
-              </div>
-              <div className="bar">
-                {['pdf', 'xml'].map((ext) => (
-                  <Download
-                    key={ext}
-                    path={'/invoices/' + item.id + '/' + ext}
-                    name={item.number + '.' + ext}
-                    label={ext.toUpperCase()}
-                  />
-                ))}
-              </div>
-            </article>
-          ))}
-        </section>
-      )}
+              </>
+            ) : (
+              <>
+                <div className={styles.art} aria-hidden="true">
+                  <div className={styles.receipt}>
+                    <Icon name="invoice" size={24} />
+                  </div>
+                  <span>
+                    <Icon name="coins" size={26} />
+                  </span>
+                </div>
+                <h3>Votre première facture apparaîtra ici</h3>
+                <p>
+                  Après un achat de crédits, vous retrouverez ici le détail du paiement et les
+                  fichiers à télécharger.
+                </p>
+                <Link className="text" to="/credits">
+                  Découvrir les packs de crédits <Icon name="arrow" size={17} />
+                </Link>
+              </>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className={styles.columns} aria-hidden="true">
+              <span>Facture et paiement</span>
+              <span>Statut</span>
+              <span>Montant TTC</span>
+              <span>Télécharger</span>
+            </div>
+            {query.data.data.map((item) => (
+              <article key={item.id} className={styles.row}>
+                <div className={styles.details}>
+                  <Icon name="invoice" />
+                  <div>
+                    <h3>{item.number}</h3>
+                    <p>{item.description || item.label || 'Achat de crédits'}</p>
+                    <p>
+                      <time dateTime={item.issued_at}>{date(item.issued_at)}</time>
+                      {item.payment_method_label ? ' · ' + item.payment_method_label : ''}
+                    </p>
+                  </div>
+                </div>
+                <span className={styles.status} data-status={item.status}>
+                  {item.status_label || invoiceStatus[item.status || ''] || item.status || '—'}
+                </span>
+                <strong className={styles.amount}>
+                  {money(item.amount_ttc_cents, item.currency)} <small>TTC</small>
+                </strong>
+                <div className={styles.downloads}>
+                  {['pdf', 'xml'].map((ext) => (
+                    <Download
+                      key={ext}
+                      path={'/invoices/' + item.id + '/' + ext}
+                      name={item.number + '.' + ext}
+                      label={ext.toUpperCase()}
+                    />
+                  ))}
+                </div>
+              </article>
+            ))}
+          </>
+        )}
+      </section>
+      <aside className={styles.formats} aria-label="Formats de téléchargement">
+        <div>
+          <span>PDF</span>
+          <p>Pour lire, imprimer ou transmettre votre facture.</p>
+        </div>
+        <div>
+          <span>XML</span>
+          <p>Pour importer les données dans un logiciel de comptabilité compatible.</p>
+        </div>
+      </aside>
     </div>
   );
 }
