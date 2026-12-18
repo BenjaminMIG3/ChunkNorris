@@ -1,23 +1,14 @@
-.action,
 .panel header a {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  min-height: 32px;
   font-weight: 600;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--brand);
 }
-.action {
-  background: var(--brand);
-  color: white;
-  padding: 13px 18px;
-  border-radius: var(--radius);
-  box-shadow: 0 2px 4px #322c7320;
-}
-.action:hover {
-  background: #4034be;
-}
 .panel {
+  box-shadow: var(--shadow);
   background: white;
   border: 1px solid var(--line);
   border-radius: var(--card);
@@ -27,14 +18,10 @@
 .panel header {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px;
   padding: 22px 0 12px;
-}
-.panel header a {
-  font-size: 13px;
-  white-space: nowrap;
-  gap: 4px;
 }
 .panel header a:hover {
   text-decoration: underline;

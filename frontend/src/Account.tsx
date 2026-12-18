@@ -1,5 +1,12 @@
 import { useEffect } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  Link,
+  NavLink,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
 import { api, ApiError, tokenKey, type BillingProfile, type User } from './services/api';
 import { useSession, useAction, useQuery } from './services/hooks';
 import { Feedback, Loading } from './components/Controls';
@@ -74,7 +81,11 @@ export function VerifyEmail() {
         </div>
         <Feedback {...action} />
         {!action.busy && (
-          <button className="btn primary" type="button" onClick={() => navigate('/login', { replace: true })}>
+          <button
+            className="btn primary"
+            type="button"
+            onClick={() => navigate('/login', { replace: true })}
+          >
             {action.error ? 'Retour à la connexion' : 'Se connecter'}
           </button>
         )}
@@ -194,23 +205,23 @@ export function Profile() {
   return (
     <div className="stack narrow">
       <h1>Mon compte</h1>
-      <div className="bar">
-        <Link className="text" to="/settings/profile">
-          Profil
-        </Link>
-        <Link className="text" to="/settings/company">
-          Entreprise
-        </Link>
-        <Link className="text" to="/settings/security">
-          Sécurité
-        </Link>
-      </div>
+      <nav className="accountNav" aria-label="Mon compte">
+        <NavLink to="/settings/profile">Profil</NavLink>
+        <NavLink to="/settings/company">Entreprise</NavLink>
+        <NavLink to="/settings/security">Sécurité</NavLink>
+      </nav>
       {company && !billing.data && !billing.error ? (
         <Loading refresh={billing.refresh} />
       ) : (
         <form
           className="box"
-          key={company ? 'company-' + (billing.data?.email ?? 'empty') : security ? 'security' : 'profile'}
+          key={
+            company
+              ? 'company-' + (billing.data?.email ?? 'empty')
+              : security
+                ? 'security'
+                : 'profile'
+          }
           onSubmit={(e) => {
             e.preventDefault();
             const form = e.currentTarget;
@@ -340,7 +351,13 @@ export function Profile() {
               <Identity user={user} />
               <label>
                 Adresse e-mail
-                <input type="email" name="email" defaultValue={user.email} required maxLength={255} />
+                <input
+                  type="email"
+                  name="email"
+                  defaultValue={user.email}
+                  required
+                  maxLength={255}
+                />
               </label>
               {user.email_verified_at ? (
                 <p>Adresse vérifiée</p>

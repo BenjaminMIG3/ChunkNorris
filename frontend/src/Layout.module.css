@@ -2,11 +2,13 @@
   position: fixed;
   inset: 0 auto 0 0;
   width: var(--sidebar);
+  box-shadow: 4px 0 24px #23235204;
   border-right: 1px solid var(--line);
 }
 .sidebar {
-  background: white;
+  background: linear-gradient(180deg, #fafaff, white 35%);
   display: flex;
+  overflow-wrap: anywhere;
   flex-direction: column;
   height: 100%;
   overflow: auto;
@@ -28,7 +30,7 @@
 }
 .brand a {
   gap: 10px;
-  font-size: 23px;
+  font-size: 21px;
   font-weight: 750;
   letter-spacing: -1px;
 }
@@ -37,7 +39,7 @@
   text-transform: uppercase;
   font-weight: 650;
   letter-spacing: 1.3px;
-  margin: 36px 14px 12px;
+  margin: 28px 14px 10px;
 }
 .sidebar nav a {
   padding: 13px 15px;
@@ -52,9 +54,10 @@
   background: #f6f7fc;
 }
 .sidebar nav a[aria-current] {
-  background: #eeedff;
+  background: var(--accent-soft);
   color: var(--brand);
-  font-weight: 650;
+  box-shadow: inset 4px 0 var(--brand);
+  font-weight: 700;
 }
 .badge {
   margin-left: auto;
@@ -72,12 +75,11 @@
 }
 .logout {
   margin-top: auto;
-  padding: 32px 14px;
+  padding: 22px 4px;
+  border-top: 1px solid var(--line);
   color: var(--muted);
   gap: 10px;
   font-size: 13px;
-}
-.logout {
   flex-direction: column;
   align-items: stretch;
 }
@@ -114,8 +116,8 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #e8e5ff;
-  color: #493abb;
+  background: linear-gradient(135deg, var(--brand), #37288b);
+  color: white;
   width: 37px;
   height: 37px;
   font-size: 13px;
@@ -126,7 +128,7 @@
 .body main {
   width: 92%;
   max-width: 1260px;
-  margin: 36px auto 50px;
+  margin: 36px auto 104px;
 }
 .chatLayout {
   container-type: size;
@@ -155,7 +157,8 @@
   left: 15px;
   background: white;
   padding: 12px;
-  z-index: 1;
+  z-index: 40;
+  border-radius: var(--radius);
 }
 .skip:focus {
   top: 12px;
@@ -165,12 +168,14 @@ dialog {
   margin: 0;
   height: 100dvh;
   max-height: none;
+  color: var(--ink);
   padding: 0;
   border: none;
   width: min(300px, 90vw);
 }
 dialog::backdrop {
-  background: #11132c66;
+  background: #11132c80;
+  backdrop-filter: blur(3px);
 }
 @media (max-width: 1020px) {
   .desktop {
@@ -191,6 +196,9 @@ dialog::backdrop {
   .top {
     height: 60px;
     gap: 6px;
+  }
+  .brand {
+    padding-inline: 0;
   }
   .profile span {
     display: none;

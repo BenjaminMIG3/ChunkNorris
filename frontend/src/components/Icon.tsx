@@ -1,6 +1,7 @@
 // Adapted Lucide paths, https://lucide.dev/icons/ (see public/lucide-LICENSE.txt).
 const paths = {
   dashboard: 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z',
+  search: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5',
   folder: 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2zM2 10h20',
   spark: 'M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2zM5 3v4M3 5h4M19 17v4M17 19h4',
   history: 'M3 12a9 9 0 1 0 2.8-6.5L3 8m0-5v5h5m4-1v5l4 2',

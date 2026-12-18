@@ -103,6 +103,7 @@ function AdminPanel({ user }: { user: User }) {
                 {user.id !== target.id && (
                   <div className="bar">
                     <button
+                      aria-label={'Désactiver le compte de ' + target.email}
                       disabled={action.busy}
                       className="btn"
                       onClick={() => manage(target, true)}
@@ -110,6 +111,7 @@ function AdminPanel({ user }: { user: User }) {
                       Désactiver
                     </button>
                     <button
+                      aria-label={'Supprimer le compte de ' + target.email}
                       disabled={action.busy}
                       className="btn danger"
                       onClick={() => manage(target, false)}

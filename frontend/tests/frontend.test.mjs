@@ -10,14 +10,24 @@ import { MemoryRouter } from 'react-router-dom';
 const outDir = mkdtempSync('node_modules/.frontend-test-');
 after(() => rmSync(outDir, { recursive: true, force: true }));
 await build({ logLevel: 'error', build: { ssr: 'tests/entry.ts', outDir, copyPublicDir: false } });
-const { api, tokenKey, Session, Auth, Profile, Admin, DocumentEditor, Chat, Bubble } = await import(
-  '../' + outDir + '/entry.js'
-);
+const {
+  api,
+  tokenKey,
+  Session,
+  Auth,
+  Profile,
+  Admin,
+  DocumentEditor,
+  ConversationProvider,
+  Chat,
+  Bubble,
+} = await import('../' + outDir + '/entry.js');
 let token;
 Object.defineProperty(globalThis, 'sessionStorage', {
   configurable: true,
   value: {
     getItem(key) {
+      if (key === 'chunknorris.activeConversation') return null;
       assert.equal(key, tokenKey);
       return token;
     },
@@ -89,7 +99,11 @@ function render(component, path, credit_balance = 1) {
     h(
       MemoryRouter,
       { initialEntries: [path] },
-      h(Session.Provider, { value: { user } }, h(component)),
+      h(
+        Session.Provider,
+        { value: { user } },
+        component === Chat ? h(ConversationProvider, null, h(Chat)) : h(component),
+      ),
     ),
   );
 }
@@ -107,6 +121,13 @@ test('admin access, document input and empty credit state', () => {
   assert.match(render(DocumentEditor, '/documents/new'), /type="file"/);
   assert.match(render(Chat, '/chat', 0), /Acheter des crédits/);
   assert.match(render(Chat, '/chat'), /Envoyer/);
+});
+test('keyboard access to conversation and current account section', () => {
+  const chat = render(Chat, '/chat');
+  assert.match(chat, /<div[^>]*tabindex="0"[^>]*role="log"/i);
+  assert.match(chat, /aria-describedby="chat-keyboard-hint"/);
+  assert.match(chat, /id="chat-keyboard-hint"/);
+  assert.match(render(Profile, '/settings/security'), /<a[^>]*aria-current="page"[^>]*>Sécurité/);
 });
 test('citations link to the document and excerpts stay plain text', () => {
   const item = {

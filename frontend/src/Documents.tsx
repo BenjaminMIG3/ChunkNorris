@@ -1,57 +1,169 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError, type Doc, type Page } from './services/api';
-import { date, usePage, useQuery, useSession, useAction, statusLabel } from './services/hooks';
+import { date, usePage, useQuery, useSession, useAction } from './services/hooks';
 import { Download, Feedback, Loading, Pager } from './components/Controls';
-import { ActionLink } from './components/UI';
+import { ActionLink, DocumentStatus } from './components/UI';
+import { Icon } from './components/Icon';
+import s from './Documents.module.css';
+
 const pending = (doc: Doc) => doc.status === 'pending' || doc.status === 'processing';
 const polling = (page: Page<Doc>) => page.data.some(pending);
-function Status({ doc }: { doc: Doc }) {
-  return <span className={'pill ' + doc.status}>{statusLabel[doc.status]}</span>;
-}
 export function Documents() {
   const page = usePage();
   const query = useQuery<Page<Doc>>('/documents?page=' + page, polling);
   const [search, setSearch] = useState('');
+  const searchInput = useRef<HTMLInputElement>(null);
+  function clearSearch() {
+    setSearch('');
+    searchInput.current?.focus();
+  }
   if (!query.data) return <Loading {...query} />;
+  const term = search.trim().toLowerCase();
   const docs = query.data.data.filter((doc) =>
-    doc.title.toLowerCase().includes(search.toLowerCase()),
+    [doc.title, doc.original_filename].some((value) => value.toLowerCase().includes(term)),
   );
+  const { total } = query.data.meta;
   return (
     <div className="stack">
       <div className="bar spread">
         <h1>Mes documents</h1>
-        <ActionLink to="/documents/new" icon="upload">
-          Ajouter un document
-        </ActionLink>
+        {total > 0 && (
+          <ActionLink to="/documents/new" icon="upload">
+            Ajouter un document
+          </ActionLink>
+        )}
       </div>
-      <section className="box">
-        <label>
-          Rechercher sur cette page
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Titre du document"
-          />
-        </label>
-        {docs.map((doc) => (
-          <Link className="line" key={doc.id} to={'/documents/' + doc.id}>
-            <div>
-              <strong>{doc.title}</strong>
-              <p>
-                {doc.original_filename} · {date(doc.created_at)}
-              </p>
+      <section className={s.library} aria-label="Bibliothèque">
+        <div className={s.toolbar}>
+          <h2>
+            <Icon name="folder" /> Bibliothèque <span>{total}</span>
+          </h2>
+          <div className={s.search} role="search" aria-label="Documents">
+            <label htmlFor="document-search">Rechercher sur cette page</label>
+            <div className={s.field}>
+              <Icon name="search" />
+              <input
+                id="document-search"
+                type="search"
+                ref={searchInput}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') clearSearch();
+                }}
+                placeholder="Titre ou nom du fichier"
+              />
+              {search && (
+                <button type="button" aria-label="Effacer la recherche" onClick={clearSearch}>
+                  <Icon name="close" size={18} />
+                </button>
+              )}
             </div>
-            <Status doc={doc} />
-          </Link>
-        ))}
-        {!docs.length && <p>Aucun document {search ? 'correspondant.' : 'à afficher.'}</p>}
+          </div>
+        </div>
+        <div className={s.results} aria-live="polite" aria-atomic="true">
+          {term &&
+            (docs.length
+              ? `${docs.length} résultat${docs.length > 1 ? 's' : ''} sur cette page`
+              : 'Aucun document correspondant sur cette page.')}
+        </div>
+        {docs.length > 0 && (
+          <div className={s.head} aria-hidden="true">
+            <span>Document</span>
+            <span>Ajouté le</span>
+            <span>Suivi</span>
+          </div>
+        )}
+        {docs.map((doc) => {
+          const format = doc.original_filename.split('.').pop()?.toUpperCase();
+          return (
+            <Link className={s.row} key={doc.id} to={'/documents/' + doc.id}>
+              <div className={s.file}>
+                <span className={s.format} data-format={format}>
+                  <Icon name="file" size={18} />
+                  {format}
+                </span>
+                <div>
+                  <strong>{doc.title}</strong>
+                  <p>
+                    {doc.original_filename} · {Math.ceil(doc.byte_size / 1024)} Ko
+                  </p>
+                </div>
+              </div>
+              <time dateTime={doc.created_at}>{date(doc.created_at)}</time>
+              <DocumentStatus status={doc.status} inList />
+              <Icon name="right" size={18} />
+            </Link>
+          );
+        })}
+        {!docs.length && (total > 0 || term) && (
+          <div className={s.empty}>
+            {term ? (
+              <button className="text" onClick={clearSearch}>
+                Effacer la recherche
+              </button>
+            ) : (
+              <p>Aucun document sur cette page.</p>
+            )}
+          </div>
+        )}
         <Pager meta={query.data.meta} />
       </section>
+      <section className={s.banner}>
+        <div>
+          <h2>{total ? 'Interrogez vos documents' : 'Ajoutez votre premier document'}</h2>
+          <p>
+            {total
+              ? 'Posez une question à l’assistant pour retrouver les passages utiles dans vos fichiers prêts.'
+              : 'Importez un PDF contenant du texte, un document Word ou un fichier TXT pour obtenir des réponses sourcées.'}
+          </p>
+          {total ? (
+            <Link className="text" to="/chat">
+              <Icon name="spark" size={18} /> Ouvrir l’assistant IA <Icon name="arrow" size={16} />
+            </Link>
+          ) : (
+            <ActionLink to="/documents/new" icon="upload">
+              Ajouter un document
+            </ActionLink>
+          )}
+        </div>
+        <div className={s.art} aria-hidden="true">
+          <span>PDF</span>
+          <span>DOCX</span>
+          <span>TXT</span>
+          <Icon name="spark" size={32} />
+        </div>
+      </section>
+      {total === 0 && (
+        <section className="box">
+          <h2>De l’import à la réponse</h2>
+          <ol className={s.steps}>
+            <li>
+              <Icon name="upload" />
+              <strong>1. Choisissez un fichier</strong>
+              <p>Donnez-lui un titre pour le retrouver facilement.</p>
+            </li>
+            <li>
+              <Icon name="file" />
+              <strong>2. Suivez l’analyse</strong>
+              <p>
+                Quand l’analyse est terminée, cliquez sur « Consulter » pour ouvrir la fiche du
+                document.
+              </p>
+            </li>
+            <li>
+              <Icon name="spark" />
+              <strong>3. Vérifiez les sources</strong>
+              <p>Posez votre question, puis ouvrez les extraits cités dans la réponse.</p>
+            </li>
+          </ol>
+        </section>
+      )}
     </div>
   );
 }
+
 export function DocumentEditor() {
   const { id } = useParams();
   const path = '/documents/' + Number(id);
@@ -71,7 +183,7 @@ export function DocumentEditor() {
       {doc && (
         <section className="box">
           <div className="bar spread">
-            <Status doc={doc} />
+            <DocumentStatus status={doc.status} />
             <Download path={path + '/download'} name={doc.original_filename} label="Télécharger" />
           </div>
           <p>

@@ -31,8 +31,36 @@ export function AssistantPanel() {
   const [input, setInput] = useState('');
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const wasOpen = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const [compact, setCompact] = useState(false);
+  const modal = panelOpen && (compact || size !== 'sm');
   const logRef = useRef<HTMLDivElement>(null);
   const ctlRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 640px)');
+    const update = () => setCompact(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    if (panelOpen) closeButton.current?.focus();
+    else if (wasOpen.current) trigger.current?.focus();
+    wasOpen.current = panelOpen;
+  }, [panelOpen]);
+
+  useEffect(() => {
+    const root = document.getElementById('root');
+    if (!modal || !root) return;
+    root.inert = true;
+    return () => {
+      root.inert = false;
+    };
+  }, [modal]);
 
   const scrollLog = useCallback(() => {
     const el = logRef.current;
@@ -98,6 +126,9 @@ export function AssistantPanel() {
     <>
       <button
         type="button"
+        ref={trigger}
+        aria-haspopup="dialog"
+        aria-controls="assistant-panel"
         className={s.fab}
         hidden={panelOpen}
         aria-label="Ouvrir l’assistant"
@@ -110,11 +141,19 @@ export function AssistantPanel() {
         <button
           type="button"
           className={size === 'md' ? `${s.scrim} ${s.scrimSoft}` : s.scrim}
+          tabIndex={-1}
           aria-label="Fermer l’assistant"
           onClick={() => setPanelOpen(false)}
         />
       ) : null}
-      <section className={`${s.panel} ${sizeClass}`} aria-label="Assistant IA" hidden={!panelOpen}>
+      <section
+        id="assistant-panel"
+        role="dialog"
+        aria-modal={modal}
+        className={`${s.panel} ${sizeClass}`}
+        aria-label="Assistant IA"
+        hidden={!panelOpen}
+      >
         <header className={s.header}>
           <div className={s.title}>
             <b>Assistant</b>
@@ -127,6 +166,7 @@ export function AssistantPanel() {
                 type="button"
                 className={`${s.sizeBtn}${size === opt.id ? ` ${s.sizeOn}` : ''}`}
                 aria-pressed={size === opt.id}
+                aria-label={opt.label + ' · ' + opt.title}
                 title={opt.title}
                 onClick={() => chooseSize(opt.id)}
               >
@@ -148,19 +188,22 @@ export function AssistantPanel() {
           <button
             type="button"
             className={`${s.iconBtn} ${s.close}`}
-            aria-label="Fermer"
+            ref={closeButton}
+            aria-label="Fermer l’assistant"
             onClick={() => setPanelOpen(false)}
           >
             ×
           </button>
         </header>
-        <div className={s.log} aria-live="polite" ref={logRef}>
-          {loading && empty ? <div className={s.status}>Chargement de la conversation…</div> : null}
+        <div className={s.log} role="log" tabIndex={0} aria-label="Messages" ref={logRef}>
+          {loading && !messages.length ? (
+            <div className={s.status}>Chargement de la conversation…</div>
+          ) : null}
           {empty ? (
             <div className={s.empty}>
               <p>
-                Posez une question sur vos documents analysés. Les réponses s’appuient uniquement sur
-                vos fichiers, avec sources consultables.
+                Posez une question sur vos documents analysés. Les réponses s’appuient uniquement
+                sur vos fichiers, avec sources consultables.
               </p>
               <div className={s.suggestions}>
                 {SUGGESTIONS.map((item) => (
@@ -181,10 +224,12 @@ export function AssistantPanel() {
               {messages.map((message) =>
                 message.role === 'user' ? (
                   <div className={`${s.msg} ${s.user}`} key={message.id}>
+                    <strong className={s.author}>Vous</strong>
                     {message.content}
                   </div>
                 ) : (
                   <div className={`${s.msg} ${s.assistant}`} key={message.id}>
+                    <strong className={s.author}>Assistant IA</strong>
                     <div className={s.answer}>
                       {message.found === false
                         ? 'Information introuvable dans vos documents.'
@@ -218,8 +263,18 @@ export function AssistantPanel() {
                   </div>
                 ),
               )}
-              {status ? <div className={`${s.msg} ${s.assistant}`}><div className={s.status}>{status}</div></div> : null}
-              {error ? <div className={`${s.msg} ${s.assistant}`}><div className={s.alert}>{error}</div></div> : null}
+              {status ? (
+                <div className={`${s.msg} ${s.assistant}`}>
+                  <div className={s.status}>{status}</div>
+                </div>
+              ) : null}
+              {error ? (
+                <div className={`${s.msg} ${s.assistant}`}>
+                  <div role="alert" className={s.alert}>
+                    {error}
+                  </div>
+                </div>
+              ) : null}
             </>
           )}
         </div>

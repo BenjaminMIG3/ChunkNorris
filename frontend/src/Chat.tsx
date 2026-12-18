@@ -158,7 +158,7 @@ export function Chat() {
       <div className="bar spread">
         <h1>Assistant IA</h1>
         <Link className="text" to="/history">
-          Historique
+          <Icon name="history" size={16} /> Historique
         </Link>
         <button
           type="button"
@@ -168,10 +168,10 @@ export function Chat() {
             navigate('/chat', { state: { fresh: true } });
           }}
         >
-          Nouvelle conversation
+          <Icon name="spark" size={16} /> Nouvelle conversation
         </button>
       </div>
-      <div ref={log} className="stack chatMessages" role="log" aria-label="Messages">
+      <div ref={log} className="stack chatMessages" tabIndex={0} role="log" aria-label="Messages">
         {!messages.length && !busy && (
           <section className="box welcome">
             <Icon name="spark" size={36} />
@@ -197,8 +197,12 @@ export function Chat() {
         }}
       >
         <label>
-          Votre question
+          <span className="questionLabel">
+            Votre question <small id="chat-keyboard-hint">Maj + Entrée pour aller à la ligne</small>
+          </span>
           <textarea
+            aria-label="Votre question"
+            aria-describedby="chat-keyboard-hint"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => {

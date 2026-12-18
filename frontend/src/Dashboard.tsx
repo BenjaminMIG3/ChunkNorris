@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
 import { Icon, type IconName } from './components/Icon';
-import { ActionLink, Panel } from './components/UI';
+import { ActionLink, DocumentStatus, Panel } from './components/UI';
 import type { Doc, Page, Conversation } from './services/api';
-import { useQuery, useSession, date, statusLabel } from './services/hooks';
+import { useQuery, useSession, date } from './services/hooks';
 import { Loading } from './components/Controls';
 import s from './Dashboard.module.css';
 
@@ -113,9 +113,7 @@ export function Dashboard() {
                     {date(doc.created_at)}
                   </small>
                 </div>
-                <span className={doc.status === 'ready' ? s.ready : s.pending}>
-                  {statusLabel[doc.status]}
-                </span>
+                <DocumentStatus status={doc.status} inList />
               </Link>
             ))
           )}

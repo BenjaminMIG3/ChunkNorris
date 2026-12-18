@@ -81,13 +81,7 @@ function clearCheckout() {
   sessionStorage.removeItem(checkoutKey);
 }
 
-function CheckoutBanner({
-  outcome,
-  onDismiss,
-}: {
-  outcome: string;
-  onDismiss: () => void;
-}) {
+function CheckoutBanner({ outcome, onDismiss }: { outcome: string; onDismiss: () => void }) {
   const copy: Record<string, { title: string; body: string }> = {
     success: {
       title: 'Paiement réussi',
@@ -448,7 +442,7 @@ export function Invoices() {
       </div>
 
       <section className="box">
-        <div className="bar">
+        <div className="bar filters">
           <label>
             Statut{' '}
             <select value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -459,15 +453,18 @@ export function Invoices() {
               <option value="cancelled">Annulée</option>
             </select>
           </label>
-          <input
-            type="search"
-            placeholder="Rechercher (n°, pack, moyen…)"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') setSearch(q.trim());
-            }}
-          />
+          <label>
+            Rechercher une facture
+            <input
+              type="search"
+              placeholder="Numéro, pack, moyen de paiement…"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') setSearch(q.trim());
+              }}
+            />
+          </label>
           <button className="btn" type="button" onClick={() => setSearch(q.trim())}>
             Filtrer
           </button>
