@@ -3,7 +3,7 @@ export type User = {
   id: number;
   name: string;
   email: string;
-  role: 'admin' | 'user';
+  role: 'admin' | 'ceo' | 'user';
   credit_balance: number;
   email_verified_at: string | null;
 };
@@ -15,6 +15,9 @@ export type BillingProfile = {
   postal_code: string | null;
   country: string;
   vat_number: string | null;
+};
+export type CompanyProfile = BillingProfile & {
+  id: number | null;
 };
 export type Page<T> = {
   data: T[];

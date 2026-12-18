@@ -10,10 +10,11 @@ use App\Http\Controllers\Api\Auth\LoginController;
 use App\Http\Controllers\Api\Auth\LogoutController;
 use App\Http\Controllers\Api\Auth\RegisterController;
 use App\Http\Controllers\Api\Auth\ResetPasswordController;
+use App\Http\Controllers\Api\BillingProfileController;
+use App\Http\Controllers\Api\CompanyController;
 use App\Http\Controllers\Api\ConversationController;
 use App\Http\Controllers\Api\CreditController;
 use App\Http\Controllers\Api\DocumentController;
-use App\Http\Controllers\Api\BillingProfileController;
 use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\StripeWebhookController;
 use App\Http\Controllers\Api\UserController;
@@ -43,6 +44,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::put('/user/password', [UserController::class, 'updatePassword']);
     Route::get('/user/billing-profile', [BillingProfileController::class, 'show']);
     Route::put('/user/billing-profile', [BillingProfileController::class, 'update']);
+    Route::get('/company', [CompanyController::class, 'show']);
+    Route::put('/company', [CompanyController::class, 'update']);
 
     Route::post('/email/verification-notification', [EmailVerificationController::class, 'notice'])
         ->middleware('throttle:auth');
@@ -71,6 +74,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/invoices/{invoice}/xml', [InvoiceController::class, 'downloadXml']);
 
     Route::get('/admin/users', [UserAdminController::class, 'index']);
+    Route::patch('/admin/users/{user}/role', [UserAdminController::class, 'updateRole']);
     Route::post('/admin/users/{user}/disable', [UserAdminController::class, 'disable']);
     Route::delete('/admin/users/{user}', [UserAdminController::class, 'destroy']);
     Route::get('/admin/stats', StatsAdminController::class);

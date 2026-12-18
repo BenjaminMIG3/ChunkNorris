@@ -7,7 +7,7 @@ import {
   useParams,
   useSearchParams,
 } from 'react-router-dom';
-import { api, ApiError, tokenKey, type BillingProfile, type User } from './services/api';
+import { api, ApiError, tokenKey, type CompanyProfile, type User } from './services/api';
 import { useSession, useAction, useQuery } from './services/hooks';
 import { Feedback, Loading } from './components/Controls';
 import { appName } from './config';
@@ -200,7 +200,8 @@ export function Profile() {
   const path = useLocation().pathname;
   const security = path.endsWith('/security');
   const company = path.endsWith('/company');
-  const billing = useQuery<BillingProfile>(company ? '/user/billing-profile' : null);
+  const canEditCompany = user.role === 'ceo';
+  const companyProfile = useQuery<CompanyProfile>(company ? '/company' : null);
 
   return (
     <div className="stack narrow">
@@ -210,14 +211,17 @@ export function Profile() {
         <NavLink to="/settings/company">Entreprise</NavLink>
         <NavLink to="/settings/security">Sécurité</NavLink>
       </nav>
-      {company && !billing.data && !billing.error ? (
-        <Loading refresh={billing.refresh} />
+      {company && !companyProfile.data && !companyProfile.error ? (
+        <Loading refresh={companyProfile.refresh} />
       ) : (
         <form
           className="box"
           key={
             company
-              ? 'company-' + (billing.data?.email ?? 'empty')
+              ? 'company-' +
+                (companyProfile.data?.id ?? 'empty') +
+                '-' +
+                (companyProfile.data?.email ?? '')
               : security
                 ? 'security'
                 : 'profile'
@@ -233,7 +237,10 @@ export function Profile() {
                 return res.message;
               }
               if (company) {
-                await api<BillingProfile>('/user/billing-profile', 'PUT', {
+                if (!canEditCompany) {
+                  return 'Seul le CEO peut modifier les informations de l’entreprise.';
+                }
+                await api<CompanyProfile>('/company', 'PUT', {
                   legal_name: String(fields.legal_name || ''),
                   email: String(fields.email || ''),
                   address_line: String(fields.address_line || '') || null,
@@ -242,7 +249,7 @@ export function Profile() {
                   country: String(fields.country || 'FR').toUpperCase(),
                   vat_number: String(fields.vat_number || '') || null,
                 });
-                billing.refresh();
+                companyProfile.refresh();
                 return 'Informations entreprise enregistrées.';
               }
               setUser(await api<User>('/user', 'PATCH', fields));
@@ -259,7 +266,9 @@ export function Profile() {
           </h2>
           {company && (
             <p className="subtitle">
-              Ces mentions apparaissent comme destinataire sur vos factures (profil acheteur).
+              {canEditCompany
+                ? 'Informations partagées de votre entreprise.'
+                : 'Informations de votre entreprise (lecture seule — seul le CEO peut les modifier).'}
             </p>
           )}
           {security ? (
@@ -277,23 +286,25 @@ export function Profile() {
             </>
           ) : company ? (
             <>
-              {billing.error && <p role="alert">{billing.error}</p>}
+              {companyProfile.error && <p role="alert">{companyProfile.error}</p>}
               <label>
                 Raison sociale / nom légal
                 <input
                   name="legal_name"
-                  defaultValue={billing.data?.legal_name ?? user.name}
+                  defaultValue={companyProfile.data?.legal_name ?? ''}
                   maxLength={255}
+                  disabled={!canEditCompany}
                   required
                 />
               </label>
               <label>
-                E-mail de facturation
+                E-mail de l’entreprise
                 <input
                   type="email"
                   name="email"
-                  defaultValue={billing.data?.email ?? user.email}
+                  defaultValue={companyProfile.data?.email ?? ''}
                   maxLength={255}
+                  disabled={!canEditCompany}
                   required
                 />
               </label>
@@ -301,8 +312,9 @@ export function Profile() {
                 Adresse
                 <input
                   name="address_line"
-                  defaultValue={billing.data?.address_line ?? ''}
+                  defaultValue={companyProfile.data?.address_line ?? ''}
                   maxLength={255}
+                  disabled={!canEditCompany}
                   autoComplete="street-address"
                 />
               </label>
@@ -310,8 +322,9 @@ export function Profile() {
                 Code postal
                 <input
                   name="postal_code"
-                  defaultValue={billing.data?.postal_code ?? ''}
+                  defaultValue={companyProfile.data?.postal_code ?? ''}
                   maxLength={32}
+                  disabled={!canEditCompany}
                   autoComplete="postal-code"
                 />
               </label>
@@ -319,8 +332,9 @@ export function Profile() {
                 Ville
                 <input
                   name="city"
-                  defaultValue={billing.data?.city ?? ''}
+                  defaultValue={companyProfile.data?.city ?? ''}
                   maxLength={255}
+                  disabled={!canEditCompany}
                   autoComplete="address-level2"
                 />
               </label>
@@ -328,9 +342,10 @@ export function Profile() {
                 Pays (code ISO)
                 <input
                   name="country"
-                  defaultValue={billing.data?.country ?? 'FR'}
+                  defaultValue={companyProfile.data?.country ?? 'FR'}
                   maxLength={2}
                   minLength={2}
+                  disabled={!canEditCompany}
                   required
                   autoComplete="country"
                 />
@@ -340,8 +355,9 @@ export function Profile() {
                 N° TVA intracommunautaire
                 <input
                   name="vat_number"
-                  defaultValue={billing.data?.vat_number ?? ''}
+                  defaultValue={companyProfile.data?.vat_number ?? ''}
                   maxLength={64}
+                  disabled={!canEditCompany}
                   placeholder="FR12345678901"
                 />
               </label>
@@ -380,9 +396,14 @@ export function Profile() {
             </>
           )}
           <Feedback {...action} />
-          <button className="btn primary" disabled={action.busy || (company && !!billing.error)}>
-            Enregistrer
-          </button>
+          {(!company || canEditCompany) && (
+            <button
+              className="btn primary"
+              disabled={action.busy || (company && !!companyProfile.error)}
+            >
+              Enregistrer
+            </button>
+          )}
         </form>
       )}
     </div>

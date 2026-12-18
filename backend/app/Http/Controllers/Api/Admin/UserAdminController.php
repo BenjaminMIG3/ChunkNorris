@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\UpdateUserRoleRequest;
 use App\Http\Resources\UserResource;
 use App\Models\Invoice;
 use App\Models\User;
@@ -24,6 +26,32 @@ final class UserAdminController extends Controller
         $users = User::query()->orderByDesc('id')->paginate(30);
 
         return UserResource::collection($users);
+    }
+
+    public function updateRole(
+        UpdateUserRoleRequest $request,
+        User $user,
+        AuditLogger $auditLogger,
+    ): JsonResponse {
+        /** @var User $admin */
+        $admin = $request->user();
+        if ($admin->id === $user->id) {
+            throw new HttpException(422, 'Impossible de modifier votre propre rôle.');
+        }
+
+        $role = UserRole::from((string) $request->validated('role'));
+        $user->role = $role;
+        $user->save();
+
+        $auditLogger->record($admin, 'admin.user.role_update', $request, [
+            'target_user_id' => $user->id,
+            'role' => $role->value,
+        ]);
+
+        return response()->json([
+            'message' => 'Rôle utilisateur mis à jour.',
+            'user' => new UserResource($user),
+        ]);
     }
 
     public function disable(Request $request, User $user, AuditLogger $auditLogger): JsonResponse

@@ -9,6 +9,12 @@ const events: Record<string, string> = {
   'credits.purchase_simulated': 'Achat simulé',
   'admin.user.disable': 'Désactivation de compte',
   'admin.user.delete': 'Suppression de compte',
+  'admin.user.role_update': 'Changement de rôle',
+};
+const roleLabels: Record<User['role'], string> = {
+  admin: 'Administrateur',
+  ceo: 'CEO',
+  user: 'Utilisateur',
 };
 type Stats = {
   users_total: number;
@@ -49,6 +55,15 @@ function AdminPanel({ user }: { user: User }) {
       users.refresh();
       stats.refresh();
       return target.email + (disable ? ' désactivé.' : ' supprimé.');
+    });
+  }
+  function changeRole(target: User, role: User['role']) {
+    if (role === target.role) return;
+    void action.run(async () => {
+      await api('/admin/users/' + target.id + '/role', 'PATCH', { role });
+      users.refresh();
+      stats.refresh();
+      return target.email + ' est maintenant ' + roleLabels[role] + '.';
     });
   }
   const data = stats.data;
@@ -97,11 +112,21 @@ function AdminPanel({ user }: { user: User }) {
                   <strong>
                     #{target.id} · {target.name}
                   </strong>{' '}
-                  · {target.role === 'admin' ? 'Administrateur' : 'Utilisateur'}
+                  · {roleLabels[target.role]}
                   <p>{target.email}</p>
                 </div>
                 {user.id !== target.id && (
                   <div className="bar">
+                    <select
+                      aria-label={'Rôle de ' + target.email}
+                      disabled={action.busy}
+                      value={target.role}
+                      onChange={(e) => changeRole(target, e.target.value as User['role'])}
+                    >
+                      <option value="user">Utilisateur</option>
+                      <option value="ceo">CEO</option>
+                      <option value="admin">Administrateur</option>
+                    </select>
                     <button
                       aria-label={'Désactiver le compte de ' + target.email}
                       disabled={action.busy}

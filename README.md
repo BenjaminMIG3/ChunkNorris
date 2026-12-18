@@ -89,6 +89,25 @@ docker compose up --build
 | Stripe webhooks (local) | `stripe listen --forward-to http://localhost/api/webhooks/stripe` |
 | Lint / format | `cd frontend && npm run lint` · `npm run format` (OxLint + Prettier) |
 
+### Comptes de démonstration (seed local)
+
+Exécuter les migrations et le seed (`DatabaseSeeder` / `DemoUserSeeder`) :
+
+```bash
+docker compose exec app php artisan migrate --seed
+```
+
+Mot de passe commun en local : `password` (e-mails déjà vérifiés).
+
+| E-mail | Rôle | Crédits | Usage de test |
+|--------|------|---------|---------------|
+| `admin@example.com` | `admin` | `0` | Back-office (`/admin`), stats globales, désactivation/suppression, promotion/changement de rôle (`user` ↔ `ceo` ↔ `admin`) |
+| `ceo@example.com` | `ceo` | `100` | Modification des infos entreprise (`/settings/company`), upload/RAG, achat de crédits & factures |
+| `alice@example.com` | `user` | `100` | Utilisateur standard : upload/RAG, crédits, lecture seule sur `/settings/company`, test d’isolation face à Bruno |
+| `bruno@example.com` | `user` | `50` | Second utilisateur standard : vérifier le cloisonnement multi-utilisateurs (docs/chat) et la lecture seule entreprise |
+
+> **Ne pas utiliser ces identifiants en production.** En environnement `production`, créer un compte dédié ou changer immédiatement les mots de passe.
+
 ---
 
 ## Pipeline RAG (obligatoire)

@@ -26,7 +26,7 @@ Statuts HTTP usuels : `200` / `201` / `204` · `401` · `403` · `404` · `422` 
   "name": "Alice Martin",
   "email": "alice@example.com",
   "email_verified_at": "2026-12-14T12:00:00+00:00",
-  "role": "user",
+  "role": "user", // "user" | "ceo" | "admin"
   "credit_balance": 0,
   "created_at": "2026-12-14T12:00:00+00:00",
   "updated_at": "2026-12-14T12:00:00+00:00"
@@ -127,6 +127,31 @@ Réponse `200` :
 Body : `{ "legal_name", "email", "address_line"?, "city"?, "postal_code"?, "country", "vat_number"? }`  
 `country` : code ISO 2 lettres (ex. `FR`). Upsert atomique owner-scoped.  
 Réponse `200` : même schéma que le `GET`.
+
+#### `GET /api/company` — Bearer
+
+Informations **partagées de l’entreprise** (visibles en lecture par tous les utilisateurs authentifiés).  
+Retourne l’entreprise rattachée à l’utilisateur (`company_id`), ou l’entreprise principale si non rattaché, ou des valeurs par défaut vides si aucune entreprise n’a encore été enregistrée (`country` = `"FR"`).  
+Réponse `200` :
+
+```json
+{
+  "id": 1,
+  "legal_name": "PME Exemple",
+  "email": "contact@exemple.fr",
+  "address_line": "10 rue de la Paix",
+  "city": "Lyon",
+  "postal_code": "69001",
+  "country": "FR",
+  "vat_number": "FR12345678901"
+}
+```
+
+#### `PUT /api/company` — Bearer + rôle `ceo`
+
+Body : `{ "legal_name", "email", "address_line"?, "city"?, "postal_code"?, "country", "vat_number"? }`  
+Réservé au rôle `ceo` (`403` sinon). Crée ou met à jour l’entreprise et rattache l’utilisateur (`company_id`).  
+Réponse `200` : même schéma que `GET /api/company`.
 
 #### `POST /api/forgot-password` — public
 
@@ -254,13 +279,14 @@ Hors owner → `403`. PDF/XML stockés sous `storage/app/private/invoices/{user_
 | Méthode | Chemin | Notes |
 |---------|--------|--------|
 | `GET` | `/api/admin/users` | liste paginée |
+| `PATCH` | `/api/admin/users/{id}/role` | `{ "role": "user" \| "ceo" \| "admin" }` ; interdit sur soi-même (`422`) |
 | `POST` | `/api/admin/users/{id}/disable` | `disabled_at` + révocation tokens |
 | `DELETE` | `/api/admin/users/{id}` | hard-delete refusé si factures (`422`) |
 | `GET` | `/api/admin/stats` | users/docs + `ai_usage` coûts + audit récent |
 
 ### Audit & usage IA (serveur)
 
-Écritures `audit_logs` : `auth.login`, `document.upload`, `document.delete`, `chat.query`, `credits.purchase_simulated`, `credits.purchase_stripe`, `credits.checkout_cancelled`, `credits.refund_stripe`, `credits.chargeback_stripe`, `admin.user.disable`, `admin.user.delete`.  
+Écritures `audit_logs` : `auth.login`, `document.upload`, `document.delete`, `chat.query`, `credits.purchase_simulated`, `credits.purchase_stripe`, `credits.checkout_cancelled`, `credits.refund_stripe`, `credits.chargeback_stripe`, `admin.user.disable`, `admin.user.delete`, `admin.user.role_update`.  
 Écritures `ai_usage` : `ingest` (job document), `generate` (chat).
 
 ---
