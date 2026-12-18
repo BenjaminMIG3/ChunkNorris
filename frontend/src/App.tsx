@@ -10,6 +10,7 @@ import {
   NavLink,
   Outlet,
   useLocation,
+  useMatch,
 } from 'react-router-dom';
 import { Icon, type IconName } from './components/Icon';
 import { ActionLink } from './components/UI';
@@ -102,6 +103,24 @@ function Sidebar({ close }: { close?: () => void }) {
 function Layout() {
   const dialog = useRef<HTMLDialogElement>(null);
   const main = useRef<HTMLElement>(null);
+  const shell = useRef<HTMLDivElement>(null);
+  const isChat = Boolean(useMatch('/chat/*'));
+
+  // Le clavier mobile peut réduire la zone visible sans modifier 100dvh.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const container = shell.current;
+    if (!isChat || !viewport || !container) return;
+    const resize = () => {
+      container.style.height = viewport.scale === 1 ? viewport.height + 'px' : '';
+    };
+    resize();
+    viewport.addEventListener('resize', resize);
+    return () => {
+      viewport.removeEventListener('resize', resize);
+      container.style.height = '';
+    };
+  }, [isChat]);
   const { pathname } = useLocation();
   const {
     user: { name },
@@ -130,7 +149,7 @@ function Layout() {
       >
         <Sidebar close={() => dialog.current?.close()} />
       </dialog>
-      <div className={s.body}>
+      <div ref={shell} className={isChat ? `${s.body} ${s.chatLayout}` : s.body}>
         <header className={s.top}>
           <button
             onClick={() => dialog.current?.showModal()}

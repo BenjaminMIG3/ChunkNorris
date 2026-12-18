@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, type Page, type Conversation, type Message } from './services/api';
 import { usePage, useAction, useQuery, useSession, date } from './services/hooks';
@@ -10,8 +10,7 @@ export function History() {
   const page = usePage();
   const navigate = useNavigate();
   const query = useQuery<Page<Conversation>>('/conversations?page=' + page);
-  const { conversationId, selectConversation, startNewConversation, setPanelOpen } =
-    useConversation();
+  const { conversationId, selectConversation, startNewConversation } = useConversation();
   if (!query.data) return <Loading {...query} />;
   return (
     <div className="stack">
@@ -22,7 +21,6 @@ export function History() {
           className="btn primary"
           onClick={() => {
             startNewConversation();
-            setPanelOpen(true);
             navigate('/chat', { state: { fresh: true } });
           }}
         >
@@ -38,7 +36,6 @@ export function History() {
             aria-current={c.id === conversationId ? 'true' : undefined}
             onClick={() => {
               void selectConversation(c.id).then(() => {
-                setPanelOpen(true);
                 navigate('/chat/' + c.id);
               });
             }}
@@ -106,7 +103,8 @@ export function Chat() {
     send,
   } = useConversation();
   const [question, setQuestion] = useState('');
-  const end = useRef<HTMLDivElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const action = useAction();
   const routeId = id ? Number(id) : null;
   const fresh = Boolean((location.state as { fresh?: boolean } | null)?.fresh);
@@ -120,9 +118,25 @@ export function Chat() {
     if (conversationId) navigate('/chat/' + conversationId, { replace: true });
   }, [routeId, conversationId, fresh, selectConversation, navigate]);
 
-  useEffect(() => {
-    if (messages.length) end.current?.scrollIntoView({ block: 'center' });
-  }, [messages, busy]);
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    const resize = () => {
+      const list = log.current;
+      const atBottom = list && list.scrollHeight - list.clientHeight - list.scrollTop < 2;
+      field.style.height = 'auto';
+      field.style.height = field.scrollHeight + field.offsetHeight - field.clientHeight + 'px';
+      if (atBottom) list.scrollTop = list.scrollHeight;
+    };
+    resize();
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, [question]);
+
+  useLayoutEffect(() => {
+    const list = log.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [messages, loading]);
 
   async function submit() {
     const content = question.trim();
@@ -140,7 +154,7 @@ export function Chat() {
     return <Loading refresh={() => void selectConversation(routeId)} />;
 
   return (
-    <div className="stack narrow">
+    <div className="chat narrow">
       <div className="bar spread">
         <h1>Assistant IA</h1>
         <Link className="text" to="/history">
@@ -157,24 +171,23 @@ export function Chat() {
           Nouvelle conversation
         </button>
       </div>
-      {!messages.length && !busy && (
-        <section className="box welcome">
-          <Icon name="spark" size={36} />
-          <h2>Que souhaitez-vous savoir ?</h2>
-          <p>
-            Posez une question sur vos documents analysés. Ouvrez les sources pour vérifier les
-            passages cités.
-          </p>
-          <Link className="text" to="/documents">
-            Consulter mes documents
-          </Link>
-        </section>
-      )}
-      <div className="stack" role="log" aria-label="Messages">
+      <div ref={log} className="stack chatMessages" role="log" aria-label="Messages">
+        {!messages.length && !busy && (
+          <section className="box welcome">
+            <Icon name="spark" size={36} />
+            <h2>Que souhaitez-vous savoir ?</h2>
+            <p>
+              Posez une question sur vos documents analysés. Ouvrez les sources pour vérifier les
+              passages cités.
+            </p>
+            <Link className="text" to="/documents">
+              Consulter mes documents
+            </Link>
+          </section>
+        )}
         {messages.map((item) => (
           <Bubble key={item.id} item={item} />
         ))}
-        <div ref={end} />
       </div>
       <form
         className="box composer"
@@ -197,7 +210,8 @@ export function Chat() {
             }}
             disabled={action.busy || busy}
             maxLength={8000}
-            rows={3}
+            ref={input}
+            rows={1}
             required
             placeholder="Quelle est la procédure de remboursement ?"
           />

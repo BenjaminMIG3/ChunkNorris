@@ -128,6 +128,21 @@
   max-width: 1260px;
   margin: 36px auto 50px;
 }
+.chatLayout {
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+.chatLayout .top {
+  flex: none;
+}
+.body.chatLayout main {
+  flex: 1;
+  min-height: 0;
+  margin-block: clamp(6px, 2dvh, 24px) 0;
+}
 .placeholder {
   padding: 52px 0;
 }
@@ -185,5 +200,14 @@ dialog::backdrop {
   }
   .body main {
     margin-top: 24px;
+  }
+}
+
+@container (height < 420px) {
+  .chatLayout .top {
+    height: 42px;
+  }
+  .body.chatLayout main {
+    margin-top: 2px;
   }
 }

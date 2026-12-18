@@ -323,14 +323,49 @@ blockquote {
   color: var(--muted);
   margin: 14px 0;
 }
+.chat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: clamp(6px, 2dvh, 18px);
+}
+.chat > .bar,
 .composer {
-  position: sticky;
-  bottom: 10px;
+  flex: none;
+}
+.chatMessages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 6px 6px 2px;
+}
+.composer textarea {
+  resize: none;
+  max-height: clamp(50px, 24cqh, 200px);
+}
+.composer {
+  padding: 16px;
+  gap: 12px;
   box-shadow: 0 4px 26px #22154510;
 }
 @media (max-width: 600px), (max-height: 680px) {
-  .composer {
-    position: static;
+  .chat .composer {
+    padding: 10px;
+    gap: 8px;
+  }
+  .composer textarea {
+    font-size: 16px;
+  }
+  .composer .bar {
+    flex-wrap: nowrap;
+  }
+  .composer .btn {
+    flex-shrink: 0;
+    padding-inline: 10px;
+  }
+  .chat h1 {
+    font-size: 20px;
   }
   .stack,
   .box {
@@ -362,5 +397,30 @@ blockquote {
       opacity: 1;
       transform: translateY(0);
     }
+  }
+}
+
+@container (height < 420px) {
+  .chat {
+    gap: 4px;
+  }
+  .chat h1 {
+    display: none;
+  }
+  .chat .composer {
+    padding: 4px 8px;
+    gap: 4px;
+  }
+  .composer label {
+    font-size: 0;
+    gap: 0;
+  }
+  .composer textarea {
+    font-size: 16px;
+    padding-block: 6px;
+  }
+  .composer .btn {
+    min-height: 34px;
+    padding-block: 4px;
   }
 }
